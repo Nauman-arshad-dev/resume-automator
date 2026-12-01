@@ -132,11 +132,16 @@ def _style_override(font: str, size: str) -> Markup:
 
 
 def build_html(resume: dict, template: str = "classic", accent: str | None = None, page: str = "A4",
-               font: str = "", size: str = "Normal") -> str:
-    return _env.get_template(f"{template}.html").render(
+               font: str = "", size: str = "Normal", tag: str = "") -> str:
+    html = _env.get_template(f"{template}.html").render(
         r=resume, accent=accent or TEMPLATES[template]["accent"], page_size=PAGE_SIZES[page],
         style_override=_style_override(font, size),
     )
+    if tag:  # a small draft tag at the bottom of every page (fixed elements repeat on each printed page)
+        mark = (f'<div style="position:fixed;bottom:3mm;right:6mm;font:7pt sans-serif;color:#999">'
+                f'{escape(tag)}</div>')
+        html = html.replace("</body>", mark + "</body>") if "</body>" in html else html + mark
+    return html
 
 
 # --------------------------------------------------------------------------- #
@@ -174,8 +179,8 @@ def html_to_pdfs(htmls: list[str]) -> list[bytes]:
 
 
 def build_pdf(resume: dict, template: str = "classic", accent: str | None = None, page: str = "A4",
-              font: str = "", size: str = "Normal") -> bytes:
-    return html_to_pdfs([build_html(resume, template, accent, page, font, size)])[0]
+              font: str = "", size: str = "Normal", tag: str = "") -> bytes:
+    return html_to_pdfs([build_html(resume, template, accent, page, font, size, tag)])[0]
 
 
 def build_all_pdfs(resume: dict, page: str = "A4") -> dict[str, bytes]:

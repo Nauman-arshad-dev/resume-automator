@@ -68,12 +68,13 @@ JOB_KEYS = {"versions", "job_keywords", "analysis", "analysis_for", "cover_lette
             "job_text", "job_title", "job_type", "location", "visa", "must_include", "must_exclude",
             "analysis_reply", "tailor_reply", "cover_reply", "auto_build", "recruiter", "recruiter_reply",
             "application_id", "app_company", "app_status", "app_notes", "app_date", "page_option",
-            "job_draft", "job_details_saved", "versions_job", "approved"}
+            "job_draft", "job_details_saved", "versions_job", "approved", "availability_override",
+            "suggested_skills"}
 # Kept in data/workspace.json so a browser refresh or app restart keeps the job in progress.
 WORKSPACE_KEYS = {"job_text", "job_title", "job_type", "location", "visa", "must_include", "must_exclude",
                   "page_option", "analysis", "analysis_for", "versions", "job_keywords", "cover_letter",
                   "recruiter", "filename", "application_id", "app_company", "app_status", "app_notes",
-                  "versions_job", "approved"}
+                  "versions_job", "approved", "availability_override", "suggested_skills"}
 JOB_KEY_PREFIXES = ("pq_", "confirm_", "ext_report_", "revision_reply_", "edit_", "cover_edit_", "kw_", "gate_ack_")
 # Shown in the Improve tab; the built-in check and Claude's rules enforce each point.
 TIPS = """**Make it readable by software first.** A person only sees your resume if the software parsed it.
@@ -141,9 +142,9 @@ def save_confirmations(confirmations: dict) -> None:
 
 @st.cache_data(show_spinner=False, max_entries=64)
 def make_files(resume_json: str, template: str, accent: str, page: str, font: str = "",
-               size: str = "Normal") -> tuple[bytes, bytes, list[bytes]]:
+               size: str = "Normal", tag: str = "") -> tuple[bytes, bytes, list[bytes]]:
     resume = json.loads(resume_json)
-    pdf = render.build_pdf(resume, template, accent, page, font, size)
+    pdf = render.build_pdf(resume, template, accent, page, font, size, tag)
     docx = io.BytesIO()
     render.build_docx(resume, docx, template, accent, page, font, size)
     return pdf, docx.getvalue(), render.pdf_page_images(pdf)
@@ -319,6 +320,21 @@ def build_resume(ctx: dict) -> None:
         auto_improve(ctx["target"], ctx["max_rounds"], "", ctx, source="Build")  # reruns the page when done
 
 
+def version_kind(note: str) -> str:
+    """'Draft v2 (Edited)'-style label for a version, from what made it."""
+    for prefix, kind in (("Build", "Initial"), ("Built", "Initial"), ("Your suggestions", "Edited"),
+                         ("Edited by hand", "Hand edit"), ("Removed", "Edited"), ("Added skills", "Skills added"),
+                         ("Recruiter", "Recruiter"), ("Resume tips", "Tips"), ("Review fixes", "Fixed"),
+                         ("Auto-improve", "Improved"), ("Revised", "Improved")):
+        if note.startswith(prefix):
+            return kind
+    return "Edited"
+
+
+def version_label(n: int, note: str) -> str:
+    return f"Draft v{n} ({version_kind(note)})"
+
+
 def version_changes(old: dict, new: dict) -> list[str]:
     """What a new version changed, in plain words; content loss is marked ⚠️ so it can be undone."""
     out = []
@@ -350,6 +366,10 @@ def version_changes(old: dict, new: dict) -> list[str]:
     return out or ["Small wording changes"]
 
 
+HEADER_REQUEST = re.compile(r"\b(relocat\w*|visa|sponsor\w*|location line|header|time ?zone|open to remote|"
+                            r"availability|remote work)\b", re.I)
+
+
 def auto_improve(target: int, max_rounds: int, ext_report: str, ctx: dict, source: str = "Auto-improve") -> None:
     """Check → revise → re-check until the target score, no further gain, or max_rounds.
 
@@ -360,6 +380,8 @@ def auto_improve(target: int, max_rounds: int, ext_report: str, ctx: dict, sourc
     start_resume = versions()[-1]["result"]["resume"]
     start_score = versions()[-1]["score"]
     discarded = ""
+    skipped: list[dict] = []
+    header_request = source == "Your suggestions" and bool(HEADER_REQUEST.search(ext_report))
     with st.status(f"🚀 {source}: improving your resume…", expanded=True) as status:
         for n in range(1, max_rounds + 1):
             keywords_json = json.dumps([k for k in st.session_state.get("job_keywords", []) if guard.is_skill(k) or k == ctx["ats_title"]])
@@ -395,6 +417,17 @@ def auto_improve(target: int, max_rounds: int, ext_report: str, ctx: dict, sourc
                 keywords_json = json.dumps(merged)
                 before = ats_check(as_json(resume), *view, keywords_json, ctx["ats_title"], ctx["job_text"],
                                    ctx["page_limit"])
+            if n == 1 and source == "Your suggestions":
+                skipped = [x for x in new["report"].get("skipped_suggestions", []) if x.get("suggestion")]
+                found = [x["skill"].strip() for x in skipped if x.get("skill", "").strip()]
+                if found:  # offered in "Optional skills" with one-click confirm, never added silently
+                    known = st.session_state.get("suggested_skills", [])
+                    st.session_state["suggested_skills"] = list(dict.fromkeys(known + found))
+                if header_request:  # the candidate changed or removed the line under the contact details
+                    line = (new["resume"].get("availability") or "").strip()
+                    st.session_state["availability_override"] = line
+                    ctx = {**ctx, "settings": {**ctx["settings"], "availability_override": line,
+                                               "availability_line": line}}
             new = polish(new, ctx)
             after = ats_check(as_json(new["resume"]), *view, keywords_json, ctx["ats_title"], ctx["job_text"],
                               ctx["page_limit"])
@@ -418,8 +451,10 @@ def auto_improve(target: int, max_rounds: int, ext_report: str, ctx: dict, sourc
         st.session_state["just_improved"] = {
             "version": len(versions()), "source": source, "from_version": start_count,
             "score_before": start_score, "score_after": final,
-            "changes": version_changes(start_resume, versions()[-1]["result"]["resume"])}
-        st.session_state["toast"] = f"✅ {source}: version {len(versions())} is ready to download (ATS {final}/100)."
+            "changes": version_changes(start_resume, versions()[-1]["result"]["resume"]),
+            "label": version_label(len(versions()), versions()[-1]["note"]), "skipped": skipped}
+        st.session_state["toast"] = (f"✅ {version_label(len(versions()), versions()[-1]['note'])} is ready to "
+                                     f"download (ATS {final}/100).")
     elif start_count:
         st.session_state["just_improved"] = {"version": start_count, "source": source, "unchanged": True,
                                              "reason": discarded or "it already meets your target, with nothing "
@@ -970,7 +1005,8 @@ with step(2, "The job", "Paste the whole posting, choose where you'd work, then 
 # A resume belongs to one job: when the job changes, the old one is cleared (it is never reused)
 job_id = job_fingerprint("", job_text, job_title)
 if versions() and st.session_state.get("versions_job") not in (None, job_id):
-    for key in ("versions", "recruiter", "cover_letter", "approved", "versions_job"):
+    for key in ("versions", "recruiter", "cover_letter", "approved", "versions_job", "availability_override",
+                "suggested_skills"):
         st.session_state.pop(key, None)
     st.session_state["notice_top"] = "The job changed, so the resume for the previous job was cleared."
 
@@ -978,6 +1014,8 @@ target_settings = {"job_type": job_type or "", "timezone": st.session_state.get(
                    "location": st.session_state.get("location", ""), "visa": st.session_state.get("visa", ""),
                    "must_include": st.session_state.get("must_include", ""),
                    "must_exclude": st.session_state.get("must_exclude", ""), "content_mode": content_mode}
+if st.session_state.get("availability_override") is not None:  # the candidate's own wording for the line
+    target_settings["availability_override"] = st.session_state["availability_override"]
 
 
 def remember_master() -> None:
@@ -1061,11 +1099,13 @@ confirmations: dict = {}
 to_confirm: list[dict] = []
 if analysis:
     skill_names = {skill_key(s["skill"]): s["skill"] for s in analysis["skills"]}
+    skill_names.update({skill_key(k): k for k in st.session_state.get("suggested_skills", [])})
     to_confirm = [s for s in analysis["skills"] if s["group"] != "A"]
     answers = collect_answers(saved_answers)
     if remember and answers != saved_answers:
         save_confirmations(answers)
-    job_keys = set(skill_names) | {skill_key(k) for k in st.session_state.get("job_keywords", [])}
+    job_keys = set(skill_names) | {skill_key(k) for k in st.session_state.get("job_keywords", [])} | \
+        {skill_key(k) for k in st.session_state.get("suggested_skills", [])}
     confirmations = {k: v for k, v in answers.items() if k in job_keys}
 
 ctx = make_ctx(confirmations)
@@ -1110,12 +1150,14 @@ resume_json = as_json(resume)
 ats_title = guard.real_title(title)
 job_keywords = [k for k in st.session_state.get("job_keywords", []) if guard.is_skill(k) or k == ats_title]
 filename = main.safe_filename(st.session_state.get("filename", "")) or "resume"
+dl_name = f"{filename}-v{len(vs)}"  # the version is in every downloaded file name
 page_limit = ctx["page_limit"]
 job_skills = ctx["job_skills"]
 
 try:
     with st.spinner("Rendering and checking…"):
-        pdf_bytes, docx_bytes, pages = make_files(resume_json, *look)
+        draft_tag = f"Draft v{len(vs)} · {date.today():%d %b %Y}" if st.session_state.get("draft_tag") else ""
+        pdf_bytes, docx_bytes, pages = make_files(resume_json, *look, draft_tag)
         report = ats_check(resume_json, *look, json.dumps(job_keywords), ats_title, job_text, page_limit)
 except render.RenderError as e:
     st.error(str(e))
@@ -1157,16 +1199,24 @@ def ready_box(key: str) -> None:
                     f"{info['reason']}.")
             return
         before, after = info["score_before"], info["score_after"]
-        st.success(f"✅ **{info['source']}: version {info['version']} is ready.** Built-in ATS score "
+        st.success(f"✅ **{info.get('label') or info['source'] + ': version ' + str(info['version'])} is "
+                   f"ready.** Built-in ATS score "
                    + (f"{before} → **{after}**" if before is not None else f"**{after}**") + "/100. "
                    + ("Use the download button below." if key == "top" else
                       "Download it and check it in your own ATS checker."))
-        st.markdown("**What changed** (vs version " + str(info["from_version"]) + "):\n"
+        st.markdown("**What changed** (vs v" + str(info["from_version"]) + "):\n"
                     + "\n".join(f"- {md(c)}" for c in info["changes"]))
+        if info.get("skipped"):
+            st.warning("**Skipped suggestions (and why):**\n" + "\n".join(
+                f"- \"{md(x['suggestion'])}\" — {md(x.get('reason') or 'not in your profile')}"
+                for x in info["skipped"]))
+            if any(x.get("skill") for x in info["skipped"]):
+                st.caption("Skills from these suggestions are in **❓ Optional skills** below: confirm the ones you "
+                           "really have and add them in one click.")
         if key == "top":  # step 3 has its own download and undo buttons right below: no duplicates
             return
         dl, back = st.columns(2)
-        dl.download_button(f"⬇️ Download version {len(vs)} (PDF)", pdf_bytes, f"{filename}.pdf",
+        dl.download_button(f"⬇️ Download v{len(vs)} (PDF)", pdf_bytes, f"{dl_name}.pdf",
                            mime="application/pdf", type="primary", width="stretch", disabled=not gate_ok,
                            key=f"dl_ready_{key}")
         if len(vs) > 1:
@@ -1174,6 +1224,14 @@ def ready_box(key: str) -> None:
                         key=f"undo_ready_{key}")
         if not gate_ok:
             st.caption("The download unlocks after you fix or keep the flagged items in step 3.")
+
+
+def set_availability(key: str) -> None:
+    st.session_state["availability_override"] = st.session_state.get(key, "")
+
+
+def clear_availability() -> None:
+    st.session_state.pop("availability_override", None)
 
 
 def md(text: str) -> str:
@@ -1211,10 +1269,11 @@ with step(3, "Check & download", "Every line is checked against your profile and
         if passed:
             st.caption("☑️ = you reviewed and kept the flagged items.")
 
+    st.markdown(f"**📄 {version_label(len(vs), current['note'])}** · file: `{dl_name}.pdf`")
     dl_col, word_col, undo_col = st.columns([2, 1, 1])
-    dl_col.download_button(f"⬇️ Download PDF · {filename}.pdf", pdf_bytes, f"{filename}.pdf",
+    dl_col.download_button(f"⬇️ Download PDF (v{len(vs)})", pdf_bytes, f"{dl_name}.pdf",
                            mime="application/pdf", type="primary", width="stretch", disabled=not gate_ok)
-    word_col.download_button("⬇️ Word (.docx)", docx_bytes, f"{filename}.docx", width="stretch",
+    word_col.download_button("⬇️ Word (.docx)", docx_bytes, f"{dl_name}.docx", width="stretch",
                              mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                              disabled=not gate_ok)
     if len(vs) > 1:
@@ -1231,8 +1290,11 @@ with step(3, "Check & download", "Every line is checked against your profile and
     if engine != ENGINE_MANUAL and st.button("✨ Apply these suggestions", type="primary", width="stretch",
                                              disabled=not (feedback and claude_ready)):
         auto_improve(100, 1, "The candidate wants these changes. Apply each one that needs no fact beyond the "
-                             "master resume and the candidate answers; skip any that would, and name it under "
-                             "report.gaps with the reason:\n" + feedback, ctx, source="Your suggestions")
+                             "master resume and the candidate answers. List EVERY change you don't make in "
+                             "report.skipped_suggestions with the reason (and the skill it would add, if that's "
+                             "why). If they ask to change or remove the line under the contact details, write "
+                             "availability as they ask ('' removes it); that overrides availability_line:\n"
+                             + feedback, ctx, source="Your suggestions")
     with st.expander("📋 Copy the job and this resume to ask another AI (Gemini, ChatGPT)"):
         st.caption("Copy with the 📋 button (top-right of the box), paste it into the other AI, then paste its "
                    "answer into the box above.")
@@ -1240,14 +1302,37 @@ with step(3, "Check & download", "Every line is checked against your profile and
                 "truthful changes that would make it stronger (wording, order, what to emphasise or cut). Don't "
                 "suggest adding skills or experience I don't have.\n\n=== JOB DESCRIPTION ===\n" + job_text
                 + "\n\n=== MY RESUME ===\n" + ats.resume_text(resume), language=None, height=220)
-    if to_confirm:
-        with st.expander(f"❓ Optional: {len(to_confirm)} skill{'s' if len(to_confirm) != 1 else ''} this job asks "
-                         "for that your profile doesn't show. Have any of them?"):
+    with st.expander(f"📍 Line under your contact details: \"{resume.get('availability') or '(none)'}\""):
+        st.text_input("Edit it, or clear it to remove the line", value=resume.get("availability") or "",
+                      key=f"avail_edit_{len(vs)}_{hash(resume.get('availability') or '')}",
+                      on_change=set_availability, args=(f"avail_edit_{len(vs)}_{hash(resume.get('availability') or '')}",))
+        if st.session_state.get("availability_override") is not None:
+            st.button("↺ Use the line from the job type again", on_click=clear_availability)
+        st.caption("Your own wording stays for this job; the 💬 suggestions box can change it too.")
+    suggested = [{"skill": k, "meaning": "suggested by your pasted suggestions"} for k in
+                 st.session_state.get("suggested_skills", [])
+                 if skill_key(k) not in {skill_key(s["skill"]) for s in to_confirm}
+                 and evidence.status(k, master_clean, {}) not in ("verified", "reworded")]
+    optional = suggested + to_confirm
+    if optional:
+        with st.expander(f"❓ Optional skills: {len(optional)} the job or your suggestions mention that your profile "
+                         "doesn't show. Have any of them?", expanded=bool(suggested)):
             st.caption("**Strong** = used it for real work · **Basic** = know it a little (listed under *Working "
                        "knowledge*) · **Learning** / **No** / no answer = left out. Remembered for future jobs.")
-            confirm_widgets(to_confirm, saved_answers)
-            if engine != ENGINE_MANUAL and st.button("🔁 Rebuild with these answers", width="stretch"):
-                build_resume(ctx)
+            confirm_widgets(optional, saved_answers)
+            picked = {skill_key(s["skill"]): st.session_state.get(f"confirm_{skill_key(s['skill'])}")
+                      for s in optional}
+            names = {skill_key(s["skill"]): s["skill"] for s in optional}
+            add = [f"{names.get(k, k)} ({level})" for k, level in picked.items() if level in ("Strong", "Basic")]
+            if engine != ENGINE_MANUAL and st.button(f"✅ Confirm & add {len(add)} skill{'s' if len(add) != 1 else ''} to "
+                                                     f"this version", width="stretch", disabled=not add):
+                auto_improve(100, 1, "The candidate confirmed these skills. Add each one where it is true: Strong in "
+                                     "Skills (and a bullet only where the profile shows that work), Basic only under "
+                                     "'Working knowledge'. Change nothing else:\n" + "\n".join(f"- {a}" for a in add),
+                             ctx, source="Added skills")
+    with st.expander(f"🕘 Versions ({len(vs)})"):
+        st.dataframe([{"Version": version_label(i + 1, v["note"]), "ATS": v["score"], "How": v["note"]}
+                      for i, v in enumerate(vs)], hide_index=True, width="stretch")
     with st.expander("✏️ Edit the text yourself"):
         st.caption("Change any wording, then Apply. Your edit becomes a new version; Undo restores the previous one.")
         edited = st.text_area("Resume (JSON)", resume_json, height=380, key=f"edit_{len(vs)}",
@@ -1279,7 +1364,8 @@ with tab_diff:
                "rewording, but check each one. Remove what isn't true with the buttons above or in ✏️ Edit text.")
     st.markdown(f"**Headline:** {highlight(resume['headline'])}")
     st.markdown(f"**Location line:** {md(resume.get('availability') or '(none: local job)')} "
-                f"· *from your job type*")
+                + (" · *your own wording*" if st.session_state.get("availability_override") is not None
+                   else " · *from your job type*"))
     contact_new = [c for c in resume["contact"] if not evidence.mentions(master_clean, c)]
     st.markdown("**Contact:** " + " · ".join(f":red-background[{md(c)}]" if c in contact_new else md(c)
                                              for c in resume["contact"]))
@@ -1414,13 +1500,6 @@ with tab_improve:
                         "invented: missing skills you don't have stay out."):
         auto_improve(ctx["target"], ctx["max_rounds"], "", ctx)
 
-    if len(vs) > 1:
-        st.markdown("**History**")
-        scores = {f"v{i + 1}": v["score"] for i, v in enumerate(vs) if v["score"] is not None}
-        if len(scores) > 1:
-            st.line_chart({"ATS score": scores}, height=160)
-        st.dataframe([{"Version": f"v{i + 1}", "Score": v["score"], "What changed": v["note"]}
-                      for i, v in enumerate(vs)], hide_index=True, width="stretch")
 
 # --------------------------------------------------------------------------- #
 # Tab: Recruiter view (simulated recruiter + hiring manager)
@@ -1511,12 +1590,17 @@ with tab_design:
         size_col.radio("Text size", list(render.TEXT_SIZES), index=list(render.TEXT_SIZES).index(size),
                        horizontal=True, key="text_size", help="Small helps fit one page.")
         st.radio("Page size", list(render.PAGE_SIZES), horizontal=True, key="page")
-        st.text_input("File name", key="filename")
+        st.text_input("File name", key="filename", help=f"The version is added automatically: {dl_name}.pdf")
+        st.checkbox("Show a small draft tag at the bottom of each page", key="draft_tag",
+                    help="e.g. \"Draft v2 · 01 Dec 2026\". Handy while comparing versions; turn it off for the "
+                         "version you send.")
+        if st.session_state.get("draft_tag"):
+            st.warning("The draft tag is in the PDF too. Turn it off before you download the version you send.")
         if not gate_ok:
             st.warning("Fix or keep the flagged items in step 3 to enable downloads.")
-        st.download_button("⬇️ Download PDF", pdf_bytes, f"{filename}.pdf", mime="application/pdf",
+        st.download_button("⬇️ Download PDF", pdf_bytes, f"{dl_name}.pdf", mime="application/pdf",
                            type="primary", width="stretch", key="dl_pdf", disabled=not gate_ok)
-        st.download_button("⬇️ Download Word (.docx)", docx_bytes, f"{filename}.docx",
+        st.download_button("⬇️ Download Word (.docx)", docx_bytes, f"{dl_name}.docx",
                            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                            width="stretch", disabled=not gate_ok)
         st.download_button("⬇️ Download .json", resume_json, f"{filename}.json",
@@ -1526,8 +1610,8 @@ with tab_design:
             try:
                 folder = Path(out_dir)
                 folder.mkdir(parents=True, exist_ok=True)
-                (folder / f"{filename}.pdf").write_bytes(pdf_bytes)
-                (folder / f"{filename}.docx").write_bytes(docx_bytes)
+                (folder / f"{dl_name}.pdf").write_bytes(pdf_bytes)
+                (folder / f"{dl_name}.docx").write_bytes(docx_bytes)
                 st.success(f"Saved to {folder}")
             except OSError as e:
                 st.warning(f"Could not save to {out_dir}: {e}")

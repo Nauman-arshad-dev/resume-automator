@@ -108,6 +108,8 @@ RESPONSE_SCHEMA = _obj({
         "gaps": {"type": "array", "items": _obj({"skill": _STR, "plan": _STR})},
         "interview_prep": {"type": "array", "items": _obj({"skill": _STR, "talking_point": _STR})},
         "cover_letter_angle": _STR,
+        # every change the candidate asked for that was NOT made, and why; skill = the missing skill/tool, if any
+        "skipped_suggestions": {"type": "array", "items": _obj({"suggestion": _STR, "reason": _STR, "skill": _STR})},
     }),
 })
 
@@ -227,6 +229,7 @@ _REPORT_RULES = """report (shown in the app, never exported):
 - gaps: for each C and D requirement, a short honest plan to close or explain it (e.g. "Complete the free HubSpot Inbound certification", "Build a small PostGIS query demo").
 - interview_prep: the 3-5 requirements most likely to be asked about, one talking point each, from the profile.
 - cover_letter_angle: one or two sentences on how to frame equivalent experience and gaps honestly.
+- skipped_suggestions: only when the input includes changes the candidate asked for: EVERY requested change you did not make (fully or partly), each with suggestion (short quote), reason (e.g. "Prisma is not in your profile") and skill (the skill or tool it would add when that is the reason, else ""). Never skip silently. [] otherwise.
 job_keywords: every requirement from the job analysis in the posting's wording, plus the job title without any gender marker.
 
 SELF-VERIFY before answering:

@@ -66,17 +66,42 @@ VISAS = {  # that country's usual skilled-work visa, for "Open to relocation to 
 }
 
 
+REMOTE_WORDS = re.compile(r"\b(remote|work from home|wfh|anywhere|distributed|freelance|contract)\b", re.I)
+_PLACE_NOISE = re.compile(
+    r"\(.*?\)|\b(?:fully\s+)?remote\b|\bhybrid\b|\bon-?site\b|\bonsite\b|\bwork from home\b|\bwfh\b|\banywhere\b|"
+    r"\bworldwide\b|\bglobal(?:ly)?\b|\bfreelance\b|\bcontract\b|\bfull-?time\b|\bpart-?time\b|"
+    r"\b(?:based|located|position|role|office)\s+(?:in|at)\b|\bwithin\b|\bonly\b|\bpreferred\b|\bor\b|\band\b",
+    re.I)
+
+
+def clean_place(text: str) -> str:
+    """'Remote, based in Qatar' -> 'Qatar'; 'Hybrid - Berlin, Germany (2 days)' -> 'Berlin, Germany'."""
+    place = _PLACE_NOISE.sub(" ", text or "")
+    parts = [re.sub(r"^(?:in|at|from|near)\s+", "", re.sub(r"\s{2,}", " ", p).strip(" .-–|/"), flags=re.I)
+             for p in re.split(r"[,;|/]", place)]
+    found = ", ".join(p for p in parts if p)
+    inner = re.findall(r"\((.*?)\)", text or "")
+    if not found and inner:  # "Remote (UK or EU)": the place is in the brackets
+        return clean_place(re.sub(r"\bor\b", ",", inner[0]))
+    return found
+
+
 def availability_line(settings: dict | None, analysis: dict | None = None) -> str:
-    """The line under the contact details, from this job's settings only."""
+    """The line under the contact details, from this job's settings only (or the candidate's own wording)."""
     s = settings or {}
+    if s.get("availability_override") is not None:  # the candidate edited or removed the line
+        return s["availability_override"].strip()
     job_type = s.get("job_type") or ""
     if job_type == "Remote":
         tz = (s.get("timezone") or "").strip()
         return f"Open to remote work ({tz})" if tz else "Open to remote work"
     if job_type == "Relocation":
-        place = (s.get("location") or (analysis or {}).get("job_location") or "").strip().strip(".")
+        raw = (s.get("location") or (analysis or {}).get("job_location") or "").strip().strip(".")
+        place = clean_place(raw)
         if not place:
             return "Open to relocation"
+        if REMOTE_WORDS.search(raw) and not s.get("location"):  # a remote contract "based in" a country
+            return f"Available for remote work ({place} time zone overlap)"
         visa = (s.get("visa") or "").strip()
         if not visa:
             country = place.split(",")[-1].strip().lower()

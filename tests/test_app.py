@@ -68,7 +68,13 @@ def fake_run(config, system, content, schema=None):
         return main.normalize({"resume": test_guard.claude_like(), "job_keywords": ["React", "Node.js"]},
                               main.RESPONSE_SCHEMA), "mock"
     resume = claude_like_resume(SC, fabricate=not revision)  # first draft overclaims; the revision is honest
-    return main.normalize({"resume": resume, "job_keywords": SC[3] + SC[4] + ["Accountant"]},
+    report = {}
+    if "Use Prisma" in content:  # a suggestion that needs a skill the profile doesn't have
+        report = {"skipped_suggestions": [{"suggestion": "Use Prisma", "reason": "Prisma is not in your profile",
+                                           "skill": "Prisma"}]}
+    if "Remove the relocation line" in content:
+        resume["availability"] = ""
+    return main.normalize({"resume": resume, "job_keywords": SC[3] + SC[4] + ["Accountant"], "report": report},
                           main.RESPONSE_SCHEMA), "mock"
 
 
@@ -159,13 +165,13 @@ class TestAppFlow(AppCase):
         count = len(at.session_state["versions"])
         self.button(at, "🛠️ Apply these improvements").click().run()
         self.assertEqual(len(at.session_state["versions"]), count + 1)
-        self.assertIn(f"Recruiter improvements: version {count + 1} is ready", self.text(at))
+        self.assertIn(f"Draft v{count + 1} (Recruiter) is ready", self.text(at))
         self.assertIn("What changed", self.text(at))
         self.assertTrue(at.session_state["versions"][-1]["note"].startswith("Recruiter improvements"))
 
         # Resume tips: one click, and the user is told the new version is ready
         self.button(at, "✨ Apply the resume tips").click().run()
-        self.assertIn(f"Resume tips: version {count + 2} is ready", self.text(at))
+        self.assertIn(f"Draft v{count + 2} (Tips) is ready", self.text(at))
         self.assertIn("Past roles in the past tense", SENT["revision"])
 
         # Save application, then find it under My applications and reopen it
@@ -228,7 +234,30 @@ class TestAcceptance(AppCase):
         self.button(at, "✨ Apply these suggestions").click().run()
         self.assertIn("Shorten the summary to 2 lines.", SENT["revision"])
         self.assertEqual(len(at.session_state["versions"]), count + 1)
-        self.assertIn(f"Your suggestions: version {count + 1} is ready", self.text(at))
+        self.assertIn(f"Draft v{count + 1} (Edited) is ready", self.text(at))
+        self.assertFalse(at.exception, at.exception)
+
+    def test_skipped_suggestions_are_shown_and_their_skills_can_be_added(self):
+        at = self.app()
+        self.profile(at, master_text(SC))
+        self.job(at, JOB, "Relocation", location="Remote, based in Qatar")
+        self.button(at, "✨ Create my resume").click().run()
+        self.assertEqual(self.resume(at)["availability"], "Open to relocation to Qatar (work visa sponsorship)")
+        self.assertIn("Draft v", self.text(at))
+        n = len(at.session_state["versions"])
+        at.text_area(key=f"feedback_{n}").input("Use Prisma for the ORM. Remove the relocation line.").run()
+        self.button(at, "✨ Apply these suggestions").click().run()
+        text = self.text(at)
+        self.assertIn(f"Draft v{n + 1} (Edited)", text)
+        self.assertIn("Skipped suggestions (and why)", text)
+        self.assertIn("Prisma is not in your profile", text)
+        self.assertEqual(self.resume(at).get("availability", ""), "", "the suggestions box can remove the line")
+        self.assertIn(f"-v{n + 1}.pdf", text, "the version is in the file name")
+        # The skipped skill is offered with a one-click confirm
+        at.radio(key="confirm_prisma").set_value("Strong").run()
+        self.button(at, "✅ Confirm & add 1 skill").click().run()
+        self.assertIn("Prisma (Strong)", SENT["revision"])
+        self.assertIn(f"Draft v{n + 2} (Skills added)", self.text(at))
         self.assertFalse(at.exception, at.exception)
 
     def test_answers_are_saved_sent_and_kept_by_new_job(self):

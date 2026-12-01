@@ -236,6 +236,17 @@ class TestAcceptance(unittest.TestCase):
         self.assertEqual(guard.real_title("Senior Java Developer"), "Senior Java Developer")
         self.assertFalse(guard.is_skill("remote contract work"))
 
+    def test_location_line_is_clean_and_can_be_overridden(self):
+        line = guard.availability_line({"job_type": "Relocation"}, {"job_location": "Remote, based in Qatar"})
+        self.assertEqual(line, "Available for remote work (Qatar time zone overlap)")
+        self.assertEqual(guard.availability_line({"job_type": "Relocation", "location": "On-site in Riyadh, Saudi "
+                                                  "Arabia"}), "Open to relocation to Riyadh, Saudi Arabia (work visa "
+                                                                  "sponsorship)")
+        self.assertEqual(guard.clean_place("Remote (UK or EU)"), "UK, EU")
+        self.assertEqual(guard.availability_line({"job_type": "Remote", "availability_override": ""}), "")
+        r, _ = run(settings={"job_type": "Remote", "availability_override": "Available from January (UTC+5)"})
+        self.assertEqual(r["availability"], "Available from January (UTC+5)")
+
     def test_new_words_marks_only_what_is_not_in_the_sources(self):
         marks = dict(guard.new_words("Designed the PostgreSQL schema using GraphQL", MASTER))
         self.assertFalse(marks["PostgreSQL"])
