@@ -65,14 +65,16 @@ Runs locally on your laptop. **No API key needed:** it uses your existing Claude
 
 ## How it works
 
-Four steps, one or two clicks. A tracker at the top shows what's done and what to do next.
+Three steps, one click. A tracker at the top shows what's done and what to do next.
 
-1. **Your profile** (once): upload your resume (PDF, DOCX, JSON, MD or TXT; LinkedIn PDF too). It's saved at once. The app offers one-click fixes: remove a location line left over from an earlier resume, add your GitHub link.
-2. **The job**: paste the posting, pick Remote / Relocation / Local, click **✨ Create my resume**. If there's nothing to ask, the resume is built straight away.
-3. **Questions** (only when needed): Strong / Basic / Learning / No for skills the job wants that your profile doesn't show, and a few job-specific questions about your real experience. Click **✨ Build my resume**. Answers are saved for every future job.
-4. **Check & download**: fix or keep anything flagged, then download the PDF or Word file. Tabs: 🔍 New vs your profile, 🎨 Preview & design, 🧾 Evidence, 📈 Improve, 👔 Recruiter view, ✉️ Cover letter, ✏️ Edit text, 💾 Save application.
+1. **Your profile** (once): upload your resume (PDF, DOCX, JSON, MD or TXT; LinkedIn PDF too). It's saved at once; pin it as your 📌 master so even Reset keeps it.
+2. **The job**: paste the posting, pick Remote / Relocation / Local, click **✨ Create my resume**. The job is analysed and the resume built in one go.
+3. **Check & download**: fix or keep anything flagged, then download the PDF or Word file.
+   - **💬 Want changes?** Paste suggestions from Gemini, ChatGPT or yourself and click **✨ Apply these suggestions**. True changes are made; anything needing a fact your profile doesn't have is skipped. A copy-ready "job + resume" text for the other AI is one click away.
+   - Optional: answer skills the job asks for that your profile doesn't show, then rebuild.
+   - Tabs: 👀 Preview & design, 🔍 New vs your profile, 📈 ATS check, 👔 Recruiter view, ✉️ Cover letter, 💾 Save application.
 
-**🆕 New job** keeps your profile, saved answers and skill answers. **♻️ Reset** clears everything.
+**🆕 New job** keeps your profile, saved answers and skill answers. **♻️ Reset** clears everything except the pinned master.
 
 ## Quick start
 

@@ -678,7 +678,7 @@ if notice := st.session_state.pop("notice_top", None):
 if toast := st.session_state.pop("toast", None):
     st.toast(toast)
 
-STEPS = ("Your profile", "The job", "Questions", "Check & download")
+STEPS = ("Your profile", "The job", "Check & download")
 
 
 def show_tracker(done: list[bool], hints: list[str]) -> None:
@@ -1054,81 +1054,23 @@ look = (template, accent, page, font, size)
 
 
 # --------------------------------------------------------------------------- #
-# Step 3. Questions: only what this job needs and the profile doesn't say
+# Build: one click. Skills the profile doesn't show stay out unless answered (optional, after the build)
 # --------------------------------------------------------------------------- #
-def save_job_answers(questions: list[dict]) -> None:
-    pairs = [(q["question"], st.session_state.get(f"pq_{i}") or "") for i, q in enumerate(questions)]
-    if not any(a.strip() for _, a in pairs):
-        return
-    if remember:
-        store.add_answers(DATA_DIR, pairs)
-    else:
-        mem = st.session_state.setdefault("answers_mem", [])
-        mem += [{"question": q, "answer": a.strip()} for q, a in pairs if a.strip()]
-
-
 skill_names: dict[str, str] = {}
 confirmations: dict = {}
-unanswered: list[str] = []
-questions: list[dict] = []
-build_clicked = False
-answered_before = {a.get("question", "").strip().lower(): a["answer"] for a in saved_profile_answers}
-with step(3, "Questions", "Only what this job needs and your profile doesn't say. Skip anything you like: "
-                          "skipped skills stay out of the resume."):
-    if not analysis:
-        st.caption("They appear here after you click ✨ Create my resume.")
-    else:
-        info = [f"**{title}**"] + [x for x in (analysis["company"], analysis["job_location"],
-                                               analysis.get("seniority_level")) if x]
-        st.markdown(" · ".join(info))
-        skills = analysis["skills"]
-        skill_names = {skill_key(s["skill"]): s["skill"] for s in skills}
-        shown = [s for s in skills if s["group"] == "A"]
-        to_confirm = [s for s in skills if s["group"] != "A"]
-        if shown:
-            st.markdown(f"✅ **Your profile shows {len(shown)} of {len(skills)} requirements:** "
-                        + " ".join(f":green-background[{s['skill']}]" for s in shown))
-        if analysis.get("not_skills"):
-            st.caption("Not treated as skills (the job ad's work areas or hiring steps): "
-                       + ", ".join(analysis["not_skills"]) + ".")
-        if to_confirm:
-            st.markdown(f"**Do you have these?** ({len(to_confirm)})")
-            st.caption("**Strong** = used it for real work · **Basic** = know it a little (listed under *Working "
-                       "knowledge*, never as experience) · **Learning** / **No** / no answer = left out. "
-                       "Remembered for future jobs.")
-            confirm_widgets(to_confirm, saved_answers)
-        answers = collect_answers(saved_answers)
-        if remember and answers != saved_answers:
-            save_confirmations(answers)
-        job_keys = {skill_key(s["skill"]) for s in skills} | {skill_key(k) for k in
-                                                                st.session_state.get("job_keywords", [])}
-        confirmations = {k: v for k, v in answers.items() if k in job_keys}
-        unanswered = [s["skill"] for s in to_confirm if skill_key(s["skill"]) not in confirmations]
-
-        questions = analysis.get("profile_questions") or []
-        if questions:
-            st.markdown("**Details that make your real experience count** (optional)")
-            st.caption("Real facts only: numbers, scope, what you did yourself. Saved with your profile, sent with "
-                       "every build, and they override your profile where they disagree.")
-            for i, q in enumerate(questions):
-                st.session_state.setdefault(f"pq_{i}", answered_before.get(q["question"].strip().lower(), ""))
-                st.text_input(q["question"], key=f"pq_{i}",
-                              placeholder=f"e.g. {q['example']}" if q.get("example") else "Your answer (optional)",
-                              help=f"Supports: {q['requirement']}" if q.get("requirement") else None)
-        if not to_confirm and not questions:
-            st.success("✅ Nothing to ask: your profile covers this job.")
-        if engine != ENGINE_MANUAL:
-            build_clicked = st.button("🔁 Build again with my answers" if versions() else "✨ Build my resume",
-                                      type="secondary" if versions() else "primary", width="stretch",
-                                      disabled=not (job_type and claude_ready))
+to_confirm: list[dict] = []
+if analysis:
+    skill_names = {skill_key(s["skill"]): s["skill"] for s in analysis["skills"]}
+    to_confirm = [s for s in analysis["skills"] if s["group"] != "A"]
+    answers = collect_answers(saved_answers)
+    if remember and answers != saved_answers:
+        save_confirmations(answers)
+    job_keys = set(skill_names) | {skill_key(k) for k in st.session_state.get("job_keywords", [])}
+    confirmations = {k: v for k, v in answers.items() if k in job_keys}
 
 ctx = make_ctx(confirmations)
-nothing_to_ask = bool(analysis) and not unanswered and all(
-    q["question"].strip().lower() in answered_before for q in questions)
 if analysis and engine == ENGINE_MANUAL and job_type:
     with st.expander("✨ Build with claude.ai (copy-paste)", expanded=not versions()):
-        save_job_answers(questions)
-        ctx = make_ctx(confirmations)
         reply = manual_step(main.manual_prompt(*main.tailor_request(
             master_clean, job_text, title, ctx["settings"], analysis, confirmations, ctx["answers"])),
             "tailor_reply", "✨ Create my resume")
@@ -1140,22 +1082,18 @@ if analysis and engine == ENGINE_MANUAL and job_type:
                 st.rerun()
             except main.TailorError as e:
                 st.error(str(e))
-auto_build = st.session_state.pop("auto_build", False)  # set once, right after an analysis
-if build_clicked or (auto_build and nothing_to_ask and job_type and claude_ready and engine != ENGINE_MANUAL):
-    save_job_answers(questions)
-    build_resume(make_ctx(confirmations))
+if st.session_state.pop("auto_build", False) and job_type and claude_ready and engine != ENGINE_MANUAL:
+    build_resume(ctx)  # straight after the analysis: one click from job to resume
 
-done = [bool(master), bool(analysis), bool(analysis) and (bool(versions()) or nothing_to_ask), bool(versions())
-        and bool(st.session_state.get("application_id"))]
+done = [bool(master), bool(versions()), bool(versions()) and bool(st.session_state.get("application_id"))]
 hints = ["upload your resume (PDF or Word) or paste it in step 1.",
          "paste the job, choose where you'd work and click ✨ Create my resume in step 2.",
-         "answer what you can in step 3 (all optional), then click ✨ Build my resume.",
-         "fix or keep each flagged item in step 4, download your PDF, then 💾 save the application."]
+         "download your PDF in step 3, then 💾 save the application."]
 show_tracker(done, hints)
 
 persist()
 if not versions():
-    with step(4, "Check & download", "Your resume appears here, checked line by line against your profile."):
+    with step(3, "Check & download", "Your resume appears here, checked line by line against your profile."):
         pass
     st.stop()
 
@@ -1209,7 +1147,7 @@ def remove_item(item: guard.Item) -> None:
 
 def ready_box(key: str) -> None:
     """After any improvement: which version is new, the score, what changed, and its download — shown wherever
-    the user clicked (step 4, the Improve tab, the Recruiter tab)."""
+    the user clicked (step 3, the Improve tab, the Recruiter tab)."""
     info = st.session_state.get("just_improved")
     if not info or info["version"] != len(vs):
         return
@@ -1225,7 +1163,7 @@ def ready_box(key: str) -> None:
                       "Download it and check it in your own ATS checker."))
         st.markdown("**What changed** (vs version " + str(info["from_version"]) + "):\n"
                     + "\n".join(f"- {md(c)}" for c in info["changes"]))
-        if key == "top":  # step 4 has its own download and undo buttons right below: no duplicates
+        if key == "top":  # step 3 has its own download and undo buttons right below: no duplicates
             return
         dl, back = st.columns(2)
         dl.download_button(f"⬇️ Download version {len(vs)} (PDF)", pdf_bytes, f"{filename}.pdf",
@@ -1235,7 +1173,7 @@ def ready_box(key: str) -> None:
             back.button(f"↩️ Undo: back to version {len(vs) - 1}", on_click=undo, width="stretch",
                         key=f"undo_ready_{key}")
         if not gate_ok:
-            st.caption("The download unlocks after you fix or keep the flagged items in step 4.")
+            st.caption("The download unlocks after you fix or keep the flagged items in step 3.")
 
 
 def md(text: str) -> str:
@@ -1243,7 +1181,7 @@ def md(text: str) -> str:
     return re.sub(r"([\\`*_{}\[\]<>#|~$])", r"\\\1", text)
 
 
-with step(4, "Check & download", "Every line is checked against your profile and your saved answers "
+with step(3, "Check & download", "Every line is checked against your profile and your saved answers "
                                  "(7 checks). Fix or keep anything flagged, then download."):
     if notice := st.session_state.pop("notice", None):
         st.success(notice)
@@ -1285,9 +1223,46 @@ with step(4, "Check & download", "Every line is checked against your profile and
                f"{len(pages)} page{'s' if len(pages) != 1 else ''} · version {len(vs)}. Scores are this app's own "
                "estimates, not an employer's result.")
 
-tab_diff, tab_design, tab_report, tab_improve, tab_recruiter, tab_cover, tab_edit, tab_save = st.tabs(
-    ["🔍 New vs your profile", "🎨 Preview & design", "🧾 Evidence", "📈 Improve", "👔 Recruiter view",
-     "✉️ Cover letter", "✏️ Edit text", "💾 Save application"])
+    st.markdown("**💬 Want changes?** Paste suggestions from Gemini, ChatGPT, a friend or yourself, then click "
+                "Apply. True changes are made; anything that would need a fact your profile doesn't have is skipped.")
+    feedback = st.text_area("Suggestions", key=f"feedback_{len(vs)}", height=110, label_visibility="collapsed",
+                            placeholder="e.g. Shorten the summary to 3 lines. Put PostgreSQL in the first Syntivis "
+                                        "bullet. Remove the K-Hive role.").strip()
+    if engine != ENGINE_MANUAL and st.button("✨ Apply these suggestions", type="primary", width="stretch",
+                                             disabled=not (feedback and claude_ready)):
+        auto_improve(100, 1, "The candidate wants these changes. Apply each one that needs no fact beyond the "
+                             "master resume and the candidate answers; skip any that would, and name it under "
+                             "report.gaps with the reason:\n" + feedback, ctx, source="Your suggestions")
+    with st.expander("📋 Copy the job and this resume to ask another AI (Gemini, ChatGPT)"):
+        st.caption("Copy with the 📋 button (top-right of the box), paste it into the other AI, then paste its "
+                   "answer into the box above.")
+        st.code("Here is a job description and my resume. Is this resume a good fit for this job? List concrete, "
+                "truthful changes that would make it stronger (wording, order, what to emphasise or cut). Don't "
+                "suggest adding skills or experience I don't have.\n\n=== JOB DESCRIPTION ===\n" + job_text
+                + "\n\n=== MY RESUME ===\n" + ats.resume_text(resume), language=None, height=220)
+    if to_confirm:
+        with st.expander(f"❓ Optional: {len(to_confirm)} skill{'s' if len(to_confirm) != 1 else ''} this job asks "
+                         "for that your profile doesn't show. Have any of them?"):
+            st.caption("**Strong** = used it for real work · **Basic** = know it a little (listed under *Working "
+                       "knowledge*) · **Learning** / **No** / no answer = left out. Remembered for future jobs.")
+            confirm_widgets(to_confirm, saved_answers)
+            if engine != ENGINE_MANUAL and st.button("🔁 Rebuild with these answers", width="stretch"):
+                build_resume(ctx)
+    with st.expander("✏️ Edit the text yourself"):
+        st.caption("Change any wording, then Apply. Your edit becomes a new version; Undo restores the previous one.")
+        edited = st.text_area("Resume (JSON)", resume_json, height=380, key=f"edit_{len(vs)}",
+                              label_visibility="collapsed")
+        if st.button("Apply edits", width="stretch"):
+            try:
+                add_version({**result, "resume": main.parse_claude_reply(edited)["resume"]}, "Edited by hand")
+                st.rerun()
+            except main.TailorError as e:
+                st.error(str(e))
+
+tab_design, tab_diff, tab_improve, tab_recruiter, tab_cover, tab_save = st.tabs(
+    ["👀 Preview & design", "🔍 New vs your profile", "📈 ATS check", "👔 Recruiter view", "✉️ Cover letter",
+     "💾 Save application"])
+tab_report = tab_diff  # where each claim comes from: shown under the diff
 
 # --------------------------------------------------------------------------- #
 # Tab: New vs your profile (the diff)
@@ -1355,7 +1330,7 @@ with tab_report:
     if fit.missing:
         status_text = {"verified": "in your profile, not used yet", "reworded": "in your profile in other words",
                        "confirmed": "you confirmed it, not used yet",
-                       "needs confirmation": "not in your profile: answer it in step 3 if true",
+                       "needs confirmation": "not in your profile: answer it under 'Optional skills' in step 3 if true",
                        "unsupported": "you're learning it: reported as a gap", "excluded": "you said No"}
         st.markdown("**Not shown in this resume:**")
         for r in sorted(fit.missing, key=lambda r: (r.category != "essential", -r.weight)):
@@ -1409,7 +1384,7 @@ with tab_improve:
             auto_improve(100, 1, notes, ctx, source="Resume tips")
         if not meta["ats"]:
             st.warning(f"**{meta['label']}** is a design-focused template; for ATS checks switch to an "
-                       "✅ ATS-friendly one in *Download & design*.")
+                       "✅ ATS-friendly one in *Preview & design*.")
 
     with keywords_col:
         st.markdown("**Job keywords**")
@@ -1421,54 +1396,23 @@ with tab_improve:
                 st.markdown(" ".join(f":red-background[{tag(k)}]" for k in report.missing))
             st.caption(f"{len(report.matched)} of {len(job_keywords)} found in the exact wording. Red ones are "
                        "usually requirements your profile doesn't show (Strict mode keeps them out) or skills you "
-                       "marked No. The 🧾 Review & evidence tab also counts synonyms.")
-        # Keywords added later (e.g. from an external report) that you haven't answered yet
-        extra = [{"skill": k} for k in report.missing if skill_key(k) not in skill_names
-                 and skill_key(k) not in saved_answers and skill_key(k) != skill_key(title)]
-        if extra:
-            with st.expander(f"❓ New keywords to answer ({len(extra)})"):
-                confirm_widgets(extra, saved_answers)
-                for e in extra:
-                    skill_names.setdefault(skill_key(e["skill"]), e["skill"])
-                answers = collect_answers(saved_answers)
-                if remember and answers != saved_answers:
-                    save_confirmations(answers)
-                confirmations.update({skill_key(e["skill"]): answers[skill_key(e["skill"])] for e in extra
-                                      if skill_key(e["skill"]) in answers})
-                ctx["new_answers"] = any(skill_key(e["skill"]) in answers for e in extra)
-
-    st.divider()
-    st.markdown("**Your ATS checker scored it lower?** Paste its report (select all on its results page, copy, "
-                "paste). Missing keywords you have are added; the rest stay listed as gaps.")
-    ext_report = st.text_area("External ATS checker report (optional)", height=100, key=f"ext_report_{len(vs)}",
-                              label_visibility="collapsed",
-                              placeholder="Paste the Jobscan / Resume Worded / Enhancv report here").strip()
-
+                       "marked No.")
     if engine == ENGINE_MANUAL:
         st.markdown("**Improve with claude.ai**")
-        report_text = report.as_text() + (f"\n\nReport from an external ATS checker:\n{ext_report}" if ext_report else "")
         progress = ", ".join(f"v{i + 1}: {v['score']}" for i, v in enumerate(vs) if v["score"] is not None)
         reply = manual_step(main.manual_prompt(*main.revision_request(
-            master_clean, job_text, resume, report_text, title, ctx["settings"], analysis, confirmations, progress,
-            ctx["answers"])),
-            f"revision_reply_{len(vs)}", f"🔁 Create version {len(vs) + 1}")
+            master_clean, job_text, resume, report.as_text(), title, ctx["settings"], analysis, confirmations,
+            progress, ctx["answers"])), f"revision_reply_{len(vs)}", f"🔁 Create version {len(vs) + 1}")
         if reply is not None:
             try:
-                new = main.parse_claude_reply(reply)
-                if ext_report:
-                    st.session_state["job_keywords"] = list(dict.fromkeys(job_keywords + new["job_keywords"]))
-                add_version(polish(new, ctx), "Revised with claude.ai")
+                add_version(polish(main.parse_claude_reply(reply), ctx), "Revised with claude.ai")
                 st.rerun()
             except main.TailorError as e:
                 st.error(str(e))
-    else:
-        go_col, target_col, rounds_col = st.columns([1.4, 1, 1])
-        target = target_col.select_slider("Target score", [70, 75, 80, 85, 90, 95, 100], value=ctx["target"], key="target")
-        max_rounds = rounds_col.select_slider("Max rounds", [1, 2, 3, 4, 5], value=ctx["max_rounds"], key="max_rounds")
-        go_col.markdown("<div style='height:1.7rem'></div>", unsafe_allow_html=True)
-        if go_col.button("🚀 Auto-improve", type="primary", width="stretch",
-                         help="Check → Claude revises → re-check, until the target or no further gain."):
-            auto_improve(target, max_rounds, ext_report, ctx)
+    elif st.button("🚀 Auto-improve the ATS score", width="stretch",
+                   help="Check → Claude revises → re-check, up to 3 rounds, until 95 or no further gain. Nothing is "
+                        "invented: missing skills you don't have stay out."):
+        auto_improve(ctx["target"], ctx["max_rounds"], "", ctx)
 
     if len(vs) > 1:
         st.markdown("**History**")
@@ -1569,7 +1513,7 @@ with tab_design:
         st.radio("Page size", list(render.PAGE_SIZES), horizontal=True, key="page")
         st.text_input("File name", key="filename")
         if not gate_ok:
-            st.warning("Fix or keep the flagged items in step 4 to enable downloads.")
+            st.warning("Fix or keep the flagged items in step 3 to enable downloads.")
         st.download_button("⬇️ Download PDF", pdf_bytes, f"{filename}.pdf", mime="application/pdf",
                            type="primary", width="stretch", key="dl_pdf", disabled=not gate_ok)
         st.download_button("⬇️ Download Word (.docx)", docx_bytes, f"{filename}.docx",
@@ -1639,20 +1583,6 @@ with tab_cover:
                                      mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
             for png in cover_pages:
                 st.image(png, width="stretch")
-
-# --------------------------------------------------------------------------- #
-# Tab: Edit
-# --------------------------------------------------------------------------- #
-with tab_edit:
-    st.caption("Change any wording, then Apply. Your edit becomes a new version; Undo restores the previous one.")
-    edited = st.text_area("Resume (JSON)", resume_json, height=420, key=f"edit_{len(vs)}",
-                          label_visibility="collapsed")
-    if st.button("Apply edits", width="stretch"):
-        try:
-            add_version({**result, "resume": main.parse_claude_reply(edited)["resume"]}, "Edited by hand")
-            st.rerun()
-        except main.TailorError as e:
-            st.error(str(e))
 
 # --------------------------------------------------------------------------- #
 # Tab: Save application

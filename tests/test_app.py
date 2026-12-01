@@ -127,14 +127,11 @@ class TestAppFlow(AppCase):
         at = self.app()
         self.profile(at, master_text(SC))
         self.job(at, JOB, "Local / Onsite")
-        self.button(at, "✨ Create my resume").click().run()
+        self.button(at, "✨ Create my resume").click().run()  # one click: analysis and build
         self.assertIn("analysis", CALLS)
-        self.assertNotIn("tailor", CALLS, "skills to confirm: the build waits for the answers")
-        self.assertIn("Do you have these?", self.text(at))
-        self.assertNotIn("Mark unanswered as Basic", [b.label for b in at.button], "no bulk confirmation")
-
-        self.button(at, "✨ Build my resume").click().run()
         self.assertIn("tailor", CALLS)
+        self.assertNotIn("✨ Build my resume", [b.label for b in at.button], "no question step")
+        self.assertNotIn("Details that make your real experience count", self.text(at))
         self.assertIn("revision", CALLS, "flagged items are sent to Claude first")
         versions = list(at.session_state["versions"])
         for s in SC[4]:
@@ -220,18 +217,28 @@ class TestAcceptance(AppCase):
         self.assertIn("github.com/sam-rivera", self.resume(at)["contact"])
         self.assertFalse(at.exception, at.exception)
 
-    def test_answers_are_saved_sent_and_kept_by_new_job(self):
-        QUESTIONS.append({"question": "Baker & Co: how many entities did you close each month?",
-                          "requirement": "month-end close", "example": "3 entities in 5 days"})
+    def test_suggestions_from_another_ai_are_applied(self):
         at = self.app()
         self.profile(at, master_text(SC))
         self.job(at, JOB, "Local / Onsite")
         self.button(at, "✨ Create my resume").click().run()
-        at.text_input(key="pq_0").input("3 entities, closed in 5 working days").run()
-        self.button(at, "✨ Build my resume").click().run()
+        count = len(at.session_state["versions"])
+        self.assertIn("=== MY RESUME ===", " ".join(c.value for c in at.code), "copy-ready text for Gemini")
+        at.text_area(key=f"feedback_{count}").input("Shorten the summary to 2 lines.").run()
+        self.button(at, "✨ Apply these suggestions").click().run()
+        self.assertIn("Shorten the summary to 2 lines.", SENT["revision"])
+        self.assertEqual(len(at.session_state["versions"]), count + 1)
+        self.assertIn(f"Your suggestions: version {count + 1} is ready", self.text(at))
+        self.assertFalse(at.exception, at.exception)
+
+    def test_answers_are_saved_sent_and_kept_by_new_job(self):
+        at = self.app()
+        self.profile(at, master_text(SC))
+        store.add_answers(self.data, [("Baker & Co entities", "3 entities, closed in 5 working days")])
+        self.job(at, JOB, "Local / Onsite")
+        self.button(at, "✨ Create my resume").click().run()
         self.assertIn("3 entities, closed in 5 working days", SENT["tailor"])
         self.assertIn("<candidate_answers>", SENT["tailor"])
-        self.assertEqual(store.load_answers(self.data)[0]["answer"], "3 entities, closed in 5 working days")
         self.button(at, "🆕 New job").click().run()
         self.assertEqual(len(store.load_answers(self.data)), 1, "New job keeps saved answers")
         self.assertTrue(Path(self.data, "master_resume.txt").is_file(), "New job keeps the profile")
