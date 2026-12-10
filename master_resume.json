@@ -1,6 +1,6 @@
 {
   "name": "Jane Doe",
-  "contact": ["jane.doe@email.com", "+1 555 123 4567", "Toronto, ON", "linkedin.com/in/janedoe"],
+  "contact": ["jane.doe@example.com", "+1 555 010 0199", "Toronto, ON", "linkedin.com/in/jane-doe-example"],
   "summary": "Software engineer with 4 years of experience building backend services and data pipelines in Python.",
   "skills": ["Python", "SQL", "PostgreSQL", "Django", "REST APIs", "Git", "Docker", "AWS (S3, Lambda)"],
   "experience": [

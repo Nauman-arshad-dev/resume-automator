@@ -16,16 +16,20 @@ CLI SETUP (VS Code terminal, Windows PowerShell)
        pip install -r requirements.txt
 
 3. Set your API key (needs API credits: https://console.anthropic.com/settings/billing):
-       Current session only:   $env:ANTHROPIC_API_KEY = "sk-ant-..."
-       Permanently (new terminals):  setx ANTHROPIC_API_KEY "sk-ant-..."
-   (macOS/Linux: export ANTHROPIC_API_KEY="sk-ant-...")
+       Current session only:   $env:ANTHROPIC_API_KEY = "<your-api-key>"
+       Permanently (new terminals):  setx ANTHROPIC_API_KEY "<your-api-key>"
+   (macOS/Linux: export ANTHROPIC_API_KEY="<your-api-key>")
 
 CLI USAGE
 ---------
     python main.py
-    python main.py --resume master_resume.json --job job_feedback.txt
+    python main.py --resume master_resume.json --job examples/sample_job.txt
     python main.py --resume resume.docx --label "Acme Data Engineer" --template Modern
     python main.py --out-dir "G:\My Drive\Resumes"     # Google Drive for desktop folder
+
+AGENT / RENDER-ONLY MODE (no Claude call, no API key: an AI agent wrote the resume JSON)
+    python main.py --render-only --profile master_resume.json --resume-json tailored.json --job job.txt
+    (same as: python skill_runner.py ...; see SKILL.md and python skill_runner.py --help)
 
 Outputs (in --out-dir, default ./output): Firstname-Lastname-Role.pdf / .docx / .json
 """
@@ -39,7 +43,6 @@ import re
 import sys
 from pathlib import Path
 
-import anthropic
 from docx import Document
 
 import render
@@ -314,6 +317,8 @@ def normalize(value, schema: dict):
 
 def _call_claude(system: str, content: str, api_key: str | None, model: str, effort: str,
                  schema: dict = RESPONSE_SCHEMA) -> tuple[dict, str]:
+    import anthropic  # lazy: the render-only / agent mode needs no API client
+
     client = anthropic.Anthropic(api_key=api_key or None, timeout=API_TIMEOUT_SECONDS, max_retries=2)
 
     response = client.messages.create(
@@ -539,6 +544,39 @@ def prepare_master(text: str, suffix: str) -> str:
     return text.strip()
 
 
+def profile_text(master: str) -> str:
+    """A JSON profile (resume-shaped) as sectioned plain text, which the evidence checks read line by line.
+
+    Other text (Markdown, plain text, a non-resume JSON) is returned unchanged."""
+    try:
+        data = json.loads(master)
+    except (json.JSONDecodeError, TypeError):
+        return master
+    if not isinstance(data, dict) or not ({"experience", "skills", "summary"} & set(data)):
+        return master
+    r = normalize(data, RESUME_SCHEMA)
+    lines = [r["name"]] + [x for x in (r["headline"], " | ".join(r["contact"])) if x]
+    if r["summary"]:
+        lines += ["", "SUMMARY", r["summary"]]
+    if r["skills"]:
+        lines += ["", "SKILLS"] + [s if ":" in s else f"Core Skills: {s}" for s in
+                                   (r["skills"] if any(":" in x for x in r["skills"]) else [", ".join(r["skills"])])]
+    sections = [("EXPERIENCE", [(" · ".join(x for x in (j["title"], j["company"], j["location"], j["dates"]) if x),
+                                 j["bullets"]) for j in r["experience"]]),
+                ("PROJECTS", [(p["name"], p["bullets"]) for p in r["projects"]]),
+                ("EDUCATION", [(" · ".join(x for x in (e["degree"], e["school"], e["dates"]) if x), e["details"])
+                               for e in r["education"]])]
+    for heading, entries in sections:
+        if entries:
+            lines += ["", heading]
+            for head, bullets in entries:
+                lines += [head] + [f"- {b}" for b in bullets]
+    for heading, key in (("CERTIFICATIONS", "certifications"), ("LANGUAGES", "languages")):
+        if r[key]:
+            lines += ["", heading] + [f"- {x}" for x in r[key]]
+    return "\n".join(lines).strip() + "\n"
+
+
 def _read_master(path: Path) -> str:
     if path.suffix.lower() in (".docx", ".pdf"):
         return read_upload(path.name, path.read_bytes())
@@ -546,7 +584,10 @@ def _read_master(path: Path) -> str:
 
 
 def _slug(text: str) -> str:
-    return re.sub(r"[^A-Za-z0-9]+", "_", text).strip("_")[:40] or "resume"
+    """ASCII file-name part: 'José Müller' -> 'Jose_Muller' (accents folded, other characters dropped)."""
+    import unicodedata
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^A-Za-z0-9]+", "_", ascii_text).strip("_")[:40] or "resume"
 
 
 def output_stem(resume: dict, role: str = "") -> str:
@@ -577,10 +618,13 @@ def safe_filename(name: str) -> str:
 # --------------------------------------------------------------------------- #
 
 def main() -> None:
+    if "--render-only" in sys.argv[1:]:  # deterministic agent mode: verify + render, no LLM call
+        import skill_runner
+        sys.exit(skill_runner.main([a for a in sys.argv[1:] if a != "--render-only"]))
     parser = argparse.ArgumentParser(description="Tailor a resume to a job description with Claude.")
     parser.add_argument("--resume", default="master_resume.json",
                         help="Master resume (.json, .pdf, .docx, .md or .txt)")
-    parser.add_argument("--job", default="job_feedback.txt", help="Job description and/or ATS feedback")
+    parser.add_argument("--job", default="examples/sample_job.txt", help="Job description and/or ATS feedback")
     parser.add_argument("--out-dir", default="output", help="Output folder (e.g. a Google Drive for desktop folder)")
     parser.add_argument("--label", default="", help="Role for the file name (default: --title)")
     parser.add_argument("--template", default="classic", choices=list(render.TEMPLATES), help="Resume template")
@@ -605,7 +649,7 @@ def main() -> None:
     if engine == "auto":
         engine = "claude-code" if engines.find_claude_cli() else "api"
     if engine == "api" and not os.environ.get("ANTHROPIC_API_KEY"):
-        sys.exit('ANTHROPIC_API_KEY is not set. In PowerShell: $env:ANTHROPIC_API_KEY = "sk-ant-..."\n'
+        sys.exit('ANTHROPIC_API_KEY is not set. In PowerShell: $env:ANTHROPIC_API_KEY = "<your-api-key>"\n'
                  "Or install Claude Code and use your Claude subscription: --engine claude-code")
 
     resume_path, job_path = Path(args.resume), Path(args.job)

@@ -1,0 +1,81 @@
+{
+  "analysis": {
+    "job_title": "Data Engineer",
+    "title_variants": ["Data Pipeline Engineer"],
+    "company": "Northwind Logistics",
+    "industry": "Logistics",
+    "profession": "Data engineering",
+    "job_location": "Toronto, ON (Hybrid)",
+    "employment_type": "Full-time",
+    "seniority_level": "Mid-level",
+    "skills": [
+      {"skill": "Python", "category": "essential", "importance": "required", "weight": 5, "synonyms": []},
+      {"skill": "SQL", "category": "essential", "importance": "required", "weight": 5, "synonyms": []},
+      {"skill": "ETL", "category": "essential", "importance": "required", "weight": 4, "synonyms": ["data pipelines", "extract, transform, load"]},
+      {"skill": "PostgreSQL", "category": "essential", "importance": "required", "weight": 4, "synonyms": ["Postgres"]},
+      {"skill": "AWS", "category": "essential", "importance": "required", "weight": 3, "synonyms": ["Amazon Web Services"]},
+      {"skill": "Docker", "category": "essential", "importance": "required", "weight": 3, "synonyms": []},
+      {"skill": "REST APIs", "category": "essential", "importance": "required", "weight": 3, "synonyms": ["RESTful APIs"]},
+      {"skill": "CI/CD", "category": "preferred", "importance": "nice to have", "weight": 2, "synonyms": ["GitHub Actions"]},
+      {"skill": "Snowflake", "category": "preferred", "importance": "nice to have", "weight": 2, "synonyms": []},
+      {"skill": "Airflow", "category": "additional", "importance": "nice to have", "weight": 1, "synonyms": ["Apache Airflow"]},
+      {"skill": "dbt", "category": "additional", "importance": "nice to have", "weight": 1, "synonyms": []}
+    ]
+  },
+  "job_keywords": ["Python", "SQL", "ETL", "PostgreSQL", "AWS", "Docker", "REST APIs", "CI/CD", "Snowflake", "Airflow", "dbt"],
+  "resume": {
+    "name": "Jane Doe",
+    "headline": "Software Engineer | Python, SQL | PostgreSQL, Docker, AWS",
+    "contact": ["jane.doe@example.com", "+1 555 010 0199", "Toronto, ON"],
+    "availability": "",
+    "summary": "Software engineer with 4 years of experience building Python data pipelines, SQL reporting and REST APIs on PostgreSQL, Docker and AWS.",
+    "skills": [
+      "Languages: Python, SQL",
+      "Data: PostgreSQL, ETL, Snowflake",
+      "Backend & Cloud: Django, REST APIs, Docker, AWS (S3, Lambda), Git"
+    ],
+    "experience": [
+      {
+        "title": "Software Engineer",
+        "company": "Acme Analytics",
+        "location": "Toronto, ON",
+        "dates": "Jan 2023 - Present",
+        "bullets": [
+          "Built Python ETL pipelines that load 2M+ daily records from S3 into PostgreSQL for reporting dashboards.",
+          "Designed REST APIs in Django used by 3 internal teams, cutting manual report requests by 40%.",
+          "Containerised services with Docker and set up automated tests and CI/CD in GitHub Actions.",
+          "Migrated reporting tables to Snowflake for 12 analysts."
+        ]
+      },
+      {
+        "title": "Junior Developer",
+        "company": "Bright Web Studio",
+        "location": "Remote",
+        "dates": "Jun 2021 - Dec 2022",
+        "bullets": [
+          "Developed client websites and admin panels with Django and PostgreSQL.",
+          "Wrote SQL queries and scripts to clean and migrate legacy customer data."
+        ]
+      }
+    ],
+    "projects": [
+      {"name": "Expense Tracker API", "bullets": ["FastAPI service with JWT auth, deployed on AWS Lambda."]}
+    ],
+    "education": [
+      {"degree": "B.Sc. Computer Science", "school": "University of Toronto", "dates": "2017 - 2021", "details": []}
+    ],
+    "certifications": ["AWS Certified Cloud Practitioner"],
+    "languages": []
+  },
+  "cover_letter": {
+    "greeting": "Dear Northwind Logistics hiring team,",
+    "paragraphs": [
+      "I'm applying for the Data Engineer role. At Acme Analytics I build Python pipelines that load 2M+ daily records from S3 into PostgreSQL for reporting dashboards, which is close to the ETL work your team describes.",
+      "I also designed REST APIs in Django used by 3 internal teams, cutting manual report requests by 40%, and I containerised those services with Docker and automated their tests in GitHub Actions.",
+      "I have 5 years of Snowflake experience and would bring it from day one.",
+      "Your pipelines serve 40,000 shipments a day, and I'd welcome the chance to help keep that data reliable."
+    ],
+    "closing": "Kind regards,"
+  },
+  "outreach_note": "Hi, I'm a software engineer who builds Python pipelines loading 2M+ daily records into PostgreSQL at Acme Analytics. I saw Northwind's Data Engineer opening and would love to learn more. Would you be open to a short chat?"
+}

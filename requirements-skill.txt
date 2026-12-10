@@ -1,0 +1,7 @@
+# Minimal install for the agent skill (skill_runner.py): no API client, no web UI.
+python-docx>=1.1.2
+jinja2>=3.1
+pypdfium2>=4.30.0
+# Optional, for PDF output (uses the installed Microsoft Edge / Google Chrome, or: python -m playwright install chromium).
+# Without it the skill still writes the .docx, Markdown, cover letter and scorecard.
+playwright>=1.48

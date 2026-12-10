@@ -1,6 +1,37 @@
+# Python
 .venv/
+venv/
 __pycache__/
-output/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Secrets
 .env
-settings.json
+.env.*
+*.pem
+*.key
+
+# Personal data: profile, answers, saved applications, settings (never commit these)
 data/
+settings.json
+job_feedback.txt
+my_*.json
+my_*.txt
+my_*.md
+
+# Generated application bundles (resumes, cover letters, scorecards)
+output/
+output*/
+bundle/
+*.pdf
+*.docx
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Agent skill working files
+work/

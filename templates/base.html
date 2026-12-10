@@ -26,6 +26,12 @@ h1, h2, h3 { line-height: 1.15; }
 h2 { break-after: avoid-page; break-inside: avoid; }
 .sec-body > :first-child { break-before: avoid-page; }
 .entry { break-inside: avoid-page; }
+/* Long entries may split across pages (keeping them whole leaves a half-empty page), but never
+   inside a bullet, and the role line always stays with its first bullets. */
+.entry:has(li:nth-child(5)) { break-inside: auto; }
+.entry > .row, .entry > .sub, .entry > .title { break-after: avoid-page; }
+li { break-inside: avoid; }
+p, li { orphans: 2; widows: 2; }
 .availability { margin-top: 3pt; font-size: 9pt; font-style: italic; opacity: 0.85; }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; }
 .dates { white-space: nowrap; }

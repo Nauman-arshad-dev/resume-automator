@@ -12,8 +12,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-import pypdfium2 as pdfium
-
 SECTIONS = {
     "Summary": ("summary", "professional summary", "profile"),
     "Skills": ("skills", "technical skills", "core skills"),
@@ -30,6 +28,17 @@ WEAK_STARTS = ("responsible for", "worked on", "worked with", "helped", "assiste
 PRONOUNS = re.compile(r"\bI\b|\bI'm\b|\bI've\b|(?i:\b(?:me|my|mine|myself)\b)")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 PHONE = re.compile(r"\+?\d[\d\s().-]{7,}\d")
+_DATE_RANGE = re.compile(r"(?:19|20)\d\d\s*[-./]\s*(?:(?:19|20)\d\d|\d{1,2})")
+
+
+def has_phone(text: str) -> bool:
+    """A phone number: 7-15 digits that are not a date range such as "2019 - 2021" or "2020-01"."""
+    for m in PHONE.finditer(text):
+        candidate = m.group(0).strip()
+        digits = sum(ch.isdigit() for ch in candidate)
+        if 7 <= digits <= 15 and not _DATE_RANGE.search(candidate):
+            return True
+    return False
 WORDS_MIN, WORDS_MAX = 350, 800
 
 
@@ -76,6 +85,8 @@ def pdf_text(pdf_bytes: bytes) -> str:
     sometimes glue a heading to the line below it. Uses pdfium's "loose" boxes (the
     font's full line height), so @, g, digits and hyphens on one line share a center.
     """
+    import pypdfium2 as pdfium  # lazy: the plain-text fallback works without it
+
     doc = pdfium.PdfDocument(pdf_bytes)
     lines: list[str] = []
     try:
@@ -123,9 +134,13 @@ def _lines_from_chars(chars: list[tuple]) -> list[str]:
     return [ln for ln in lines if ln]
 
 
+# Word boundaries that also treat accented letters as letters ("café" is not the keyword "caf")
+_B, _E = r"(?<![^\W_])", r"(?![^\W_])"
+
+
 def _has_keyword(text_lower: str, keyword: str) -> bool:
     k = keyword.lower().strip()
-    return bool(k) and re.search(r"(?<![a-z0-9])" + re.escape(k) + r"(?![a-z0-9])", text_lower) is not None
+    return bool(k) and re.search(_B + re.escape(k) + _E, text_lower) is not None
 
 
 has_keyword = _has_keyword  # public name, used by review.py and the app
@@ -133,7 +148,7 @@ has_keyword = _has_keyword  # public name, used by review.py and the app
 
 def _count(text_lower: str, keyword: str) -> int:
     k = keyword.lower().strip()
-    return len(re.findall(r"(?<![a-z0-9])" + re.escape(k) + r"(?![a-z0-9])", text_lower)) if k else 0
+    return len(re.findall(_B + re.escape(k) + _E, text_lower)) if k else 0
 
 
 def resume_text(resume: dict) -> str:
@@ -196,8 +211,14 @@ def words_for_pages(pages: int) -> tuple[int, int]:
 
 def check(resume: dict, pdf_bytes: bytes, job_keywords: list[str] | None = None, job_title: str = "",
           job_text: str = "", one_column: bool = True, page_limit: int = 2) -> Report:
+    """Score the PDF's text layer (what an ATS reads)."""
+    return check_text(resume, pdf_text(pdf_bytes), job_keywords, job_title, job_text, one_column, page_limit)
+
+
+def check_text(resume: dict, text: str, job_keywords: list[str] | None = None, job_title: str = "",
+               job_text: str = "", one_column: bool = True, page_limit: int = 2) -> Report:
+    """Score extracted resume text: the PDF text layer, or render.build_text() when no PDF can be printed."""
     words_min, words_max = words_for_pages(page_limit)
-    text = pdf_text(pdf_bytes)
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     lower_lines = {ln.lower() for ln in lines}
     text_lower = text.lower()
@@ -215,7 +236,7 @@ def check(resume: dict, pdf_bytes: bytes, job_keywords: list[str] | None = None,
     add("Structure", "One-column layout", one_column,
         "This design uses columns, a sidebar or a timeline, which some ATS parsers read out of order.",
         "Switch to an ✅ ATS-friendly one-column template (Classic, Modern, Executive, Compact).", 5)
-    add("Structure", "Contact details", EMAIL.search(text) and PHONE.search(text),
+    add("Structure", "Contact details", EMAIL.search(text) and has_phone(text),
         "Email or phone number not found.", "Put your email and phone in the body, not the page header or footer.", 4)
     for section, names in SECTIONS.items():
         found = any(n in lower_lines for n in names)

@@ -92,13 +92,19 @@ def _split_combined(item: str) -> list[str]:
 
 
 def _point(text: str, end: bool) -> tuple[int, int] | None:
-    """(year, month) from 'Jan 2023', '01/2023', '2023'; the year's last month for an end date."""
-    if m := re.search(r"([A-Za-z]{3})[a-z]*\.?\s+(\d{4})", text):
-        return int(m.group(2)), MONTHS.get(m.group(1).lower(), 12 if end else 1)
-    if m := re.search(r"(\d{1,2})\s*[/.]\s*(\d{4})", text):
-        return int(m.group(2)), int(m.group(1))
-    if m := re.search(r"(\d{4})", text):
-        return int(m.group(1)), 12 if end else 1
+    """(year, month) from 'Jan 2023', 'Sept. 2023', '01/2023', '2023-01', '2023'; the year's last month for an
+    end date. An impossible month ('13/2023') counts as the year only."""
+    default = 12 if end else 1
+    if m := re.search(r"([A-Za-z]{3})[a-z]*\.?,?\s+'?(\d{4})", text):
+        return int(m.group(2)), MONTHS.get(m.group(1).lower(), default)
+    if m := re.search(r"(?<!\d)(\d{1,2})\s*[/.]\s*(\d{4})(?!\d)", text):
+        month = int(m.group(1))
+        return int(m.group(2)), month if 1 <= month <= 12 else default
+    if m := re.search(r"(?<!\d)((?:19|20)\d\d)\s*[-/.]\s*(\d{1,2})(?!\d)", text):  # ISO: 2023-01, 2023/01
+        month = int(m.group(2))
+        return int(m.group(1)), month if 1 <= month <= 12 else default
+    if m := re.search(r"(?<!\d)((?:19|20)\d\d)(?!\d)", text):
+        return int(m.group(1)), default
     return None
 
 

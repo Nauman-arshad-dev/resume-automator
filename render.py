@@ -62,6 +62,153 @@ class RenderError(Exception):
     """No browser available to print the PDF."""
 
 
+PDF_HINT = ("PDF skipped: no headless browser was found. The .docx and Markdown files are complete. To enable PDF: "
+            "pip install playwright, then install Microsoft Edge or Google Chrome, or run: "
+            "python -m playwright install chromium")
+
+# --------------------------------------------------------------------------- #
+# Input clean-up: every renderer gets text Word, Chrome and ATS parsers accept
+# --------------------------------------------------------------------------- #
+
+# XML 1.0 rejects these (python-docx raises "All strings must be XML compatible"); PDF text often has \x0c, \x0b
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff\ud800-\udfff]")
+_INVISIBLE = re.compile(r"[\u200b-\u200d\u2060\ufeff\u00ad]")  # zero-width spaces, BOM, soft hyphen
+# A bullet glyph or dash typed at the start of a bullet: the templates add their own
+_LEAD_BULLET = re.compile(r"^\s*(?:[•·▪▫●○◦‣⁃∙■□➢➤►▶✓✔\-–—*]|\d{1,2}[.)](?=\s))\s*")
+_LIST_FIELDS = ("contact", "skills", "certifications", "languages")
+_ENTRY_LISTS = {"experience": ("title", "company", "location", "dates", "bullets"),
+                "projects": ("name", "bullets"), "education": ("degree", "school", "dates", "details")}
+
+
+def clean_text(value, multiline: bool = False) -> str:
+    """One field's text: no control or invisible characters, non-breaking spaces as spaces, no runs of spaces."""
+    text = _INVISIBLE.sub("", _CONTROL.sub(" ", str(value if value is not None else ""))).replace("\u00a0", " ")
+    if multiline:
+        return "\n".join(re.sub(r"[ \t]{2,}", " ", ln).strip() for ln in text.splitlines()).strip()
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _clean_list(items, bullets: bool = False) -> list[str]:
+    if isinstance(items, str):
+        items = [items]
+    out = []
+    for item in items or []:
+        text = clean_text(item)
+        if bullets:
+            text = _LEAD_BULLET.sub("", text).strip()
+        if text:
+            out.append(text)
+    return out
+
+
+def sanitize(resume: dict) -> dict:
+    """A clean copy of a resume dict, with every field the templates use (missing ones empty)."""
+    r = dict(resume or {})
+    for key in ("name", "headline", "availability", "summary"):
+        r[key] = clean_text(r.get(key), multiline=key == "summary")
+    for key in _LIST_FIELDS:
+        r[key] = _clean_list(r.get(key))
+    for key, fields in _ENTRY_LISTS.items():
+        entries = []
+        for e in r.get(key) or []:
+            if not isinstance(e, dict):
+                continue
+            e = {**e, **{f: (_clean_list(e.get(f), bullets=True) if f in ("bullets", "details")
+                             else clean_text(e.get(f))) for f in fields}}
+            if any(e[f] for f in fields):
+                entries.append(e)
+        r[key] = entries
+    return r
+
+
+# --------------------------------------------------------------------------- #
+# Plain text and Markdown (no browser needed)
+# --------------------------------------------------------------------------- #
+
+def _sections_text(r: dict) -> list[tuple[str, list[str]]]:
+    """(heading, lines) in reading order; bullet lines start with "• "."""
+    out: list[tuple[str, list[str]]] = []
+    if r["summary"]:
+        out.append(("Summary", [r["summary"]]))
+    if r["skills"]:
+        out.append(("Skills", [(f"{g['label']}: " if g["label"] else "") + ", ".join(g["items"])
+                               for g in _skill_groups(r["skills"])]))
+    if r["experience"]:
+        lines = []
+        for j in r["experience"]:
+            lines.append(" | ".join(x for x in (j["title"], j["company"], j["location"], j["dates"]) if x))
+            lines += [f"• {b}" for b in j["bullets"]]
+        out.append(("Experience", lines))
+    if r["projects"]:
+        lines = []
+        for p in r["projects"]:
+            lines.append(p["name"])
+            lines += [f"• {b}" for b in p["bullets"]]
+        out.append(("Projects", lines))
+    if r["education"]:
+        lines = []
+        for e in r["education"]:
+            lines.append(" | ".join(x for x in (e["degree"], e["school"], e["dates"]) if x))
+            lines += [f"• {d}" for d in e["details"]]
+        out.append(("Education", lines))
+    if r["certifications"]:
+        out.append(("Certifications", [f"• {c}" for c in r["certifications"]]))
+    if r.get("languages"):
+        out.append(("Languages", [", ".join(r["languages"])]))
+    return out
+
+
+def build_text(resume: dict) -> str:
+    """The resume as plain text, laid out as an ATS reads a one-column PDF (used when no PDF can be printed)."""
+    r = sanitize(resume)
+    lines = [r["name"]] + [x for x in (r["headline"], " | ".join(r["contact"]), r["availability"]) if x]
+    for heading, body in _sections_text(r):
+        lines += ["", heading.upper()] + body
+    return "\n".join(lines).strip() + "\n"
+
+
+def build_markdown(resume: dict) -> str:
+    """The resume as Markdown: easy to read in chat, paste into a form, or open in any editor."""
+    r = sanitize(resume)
+    md = lambda t: re.sub(r"([\\`*_\[\]<>])", r"\\\1", t)  # noqa: E731 — escape Markdown syntax
+    lines = [f"# {md(r['name'])}"]
+    if r["headline"]:
+        lines += ["", f"**{md(r['headline'])}**"]
+    if r["contact"]:
+        lines += ["", " · ".join(md(c) for c in r["contact"])]
+    if r["availability"]:
+        lines += ["", f"*{md(r['availability'])}*"]
+
+    def entries(heading: str, items: list[tuple[str, str, list[str]]]) -> None:
+        lines.extend(["", f"## {heading}"])
+        for head, sub, bullets in items:
+            lines.extend(["", f"**{md(head)}**" + (f" · {md(sub)}" if sub else "")])
+            if bullets:
+                lines.append("")
+                lines.extend(f"- {md(b)}" for b in bullets)
+
+    if r["summary"]:
+        lines += ["", "## Summary", "", md(r["summary"])]
+    if r["skills"]:
+        lines += ["", "## Skills", ""]
+        lines += [f"- " + (f"**{md(g['label'])}:** " if g["label"] else "") + md(", ".join(g["items"]))
+                  for g in _skill_groups(r["skills"])]
+    if r["experience"]:
+        entries("Experience", [(j["title"], " · ".join(x for x in (j["company"], j["location"], j["dates"]) if x),
+                                j["bullets"]) for j in r["experience"]])
+    if r["projects"]:
+        entries("Projects", [(p["name"], "", p["bullets"]) for p in r["projects"]])
+    if r["education"]:
+        entries("Education", [(e["degree"] or e["school"], " · ".join(x for x in ((e["school"] if e["degree"] else ""),
+                                                                                   e["dates"]) if x),
+                               e["details"]) for e in r["education"]])
+    if r["certifications"]:
+        lines += ["", "## Certifications", ""] + [f"- {md(c)}" for c in r["certifications"]]
+    if r.get("languages"):
+        lines += ["", "## Languages", "", md(", ".join(r["languages"]))]
+    return "\n".join(lines).strip() + "\n"
+
+
 def _rgb(hex_color: str) -> tuple[int, int, int]:
     h = hex_color.lstrip("#")
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
@@ -133,6 +280,7 @@ def _style_override(font: str, size: str) -> Markup:
 
 def build_html(resume: dict, template: str = "classic", accent: str | None = None, page: str = "A4",
                font: str = "", size: str = "Normal", tag: str = "") -> str:
+    resume = sanitize(resume)
     html = _env.get_template(f"{template}.html").render(
         r=resume, accent=accent or TEMPLATES[template]["accent"], page_size=PAGE_SIZES[page],
         style_override=_style_override(font, size),
@@ -237,6 +385,7 @@ def docx_font(template: str, font: str = "") -> str:
 def build_docx(resume: dict, path, template: str = "classic", accent: str | None = None, page: str = "A4",
                font: str = "", size: str = "Normal") -> None:
     """path may be a file path or a writable binary stream (e.g. io.BytesIO)."""
+    resume = sanitize(resume)
     t = TEMPLATES[template]
     accent = accent or t["accent"]
     accent_color = RGBColor(*_rgb(accent))
@@ -261,16 +410,19 @@ def build_docx(resume: dict, path, template: str = "classic", accent: str | None
         run.font.size = Pt(11)
         run.font.color.rgb = accent_color
         _bottom_border(p, accent)
+        p.paragraph_format.keep_with_next = True  # never a heading alone at the bottom of a page
 
     def entry(left: str, right: str = "", sub: str = "") -> None:
         p = doc.add_paragraph()
         p.paragraph_format.space_before = Pt(4)
         p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.keep_with_next = True  # the role line stays with its first bullet
         p.add_run(left).bold = True
         if right:
             p.add_run(f"  |  {right}")
         if sub:
             s = doc.add_paragraph()
+            s.paragraph_format.keep_with_next = True
             s.paragraph_format.space_after = Pt(1)
             run = s.add_run(sub)
             run.italic = True
@@ -280,6 +432,7 @@ def build_docx(resume: dict, path, template: str = "classic", accent: str | None
         for item in items:
             p = doc.add_paragraph(item, style="List Bullet")
             p.paragraph_format.space_after = Pt(1)
+            p.paragraph_format.keep_together = True  # a bullet never splits across two pages
 
     name = doc.add_paragraph()
     name.alignment = align
@@ -348,8 +501,28 @@ def _today() -> str:
     return date.today().strftime("%d %B %Y").lstrip("0")
 
 
+def clean_letter(letter: dict) -> dict:
+    """A cover letter dict ({greeting, paragraphs, closing}) with clean text and no empty paragraphs."""
+    letter = letter or {}
+    return {"greeting": clean_text(letter.get("greeting")), "closing": clean_text(letter.get("closing")),
+            "paragraphs": _clean_list(letter.get("paragraphs"))}
+
+
+def build_cover_text(resume: dict, letter: dict) -> str:
+    """The cover letter as plain text, ready to paste into an application form or email."""
+    r, letter = sanitize(resume), clean_letter(letter)
+    lines = [r["name"]] + [x for x in (" | ".join(r["contact"]),) if x] + ["", _today(), ""]
+    if letter["greeting"]:
+        lines += [letter["greeting"], ""]
+    for para in letter["paragraphs"]:
+        lines += [para, ""]
+    lines += [letter["closing"] or "Kind regards,", r["name"]]
+    return "\n".join(lines).strip() + "\n"
+
+
 def build_cover_pdf(resume: dict, letter: dict, accent: str, page: str = "A4", font: str = "",
                     size: str = "Normal") -> bytes:
+    resume, letter = sanitize(resume), clean_letter(letter)
     html = _env.get_template("cover_letter.html").render(
         r=resume, letter=letter, today=_today(), accent=accent, page_size=PAGE_SIZES[page],
         style_override=_style_override(font, size),
@@ -359,6 +532,7 @@ def build_cover_pdf(resume: dict, letter: dict, accent: str, page: str = "A4", f
 
 def build_cover_docx(resume: dict, letter: dict, path, template: str, accent: str, page: str = "A4",
                      font: str = "", size: str = "Normal") -> None:
+    resume, letter = sanitize(resume), clean_letter(letter)
     doc = Document()
     normal = doc.styles["Normal"]
     normal.font.name = docx_font(template, font)

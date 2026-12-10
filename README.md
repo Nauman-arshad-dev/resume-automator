@@ -23,7 +23,7 @@ Runs locally on your laptop. **No API key needed:** it uses your existing Claude
 
 **Evidence-based tailoring**
 - 🛡️ **Only what's true:** every statement must trace to your profile, your **saved answers** or your own skill confirmations. **Strong** answers can appear anywhere true; **Basic** ones only under *Working knowledge*. **Learning**, **No** and unanswered requirements stay out and are reported as gaps.
-- 💬 **Saved answers override your profile**: facts you give ("At Syntivis AG I worked solo, directly with the CEO", "I built Tracio for clients and don't know its user numbers") are sent with every build. A bullet that contradicts one is corrected or flagged.
+- 💬 **Saved answers override your profile**: facts you give ("At Northbeam AG I worked solo, directly with the CEO", "I built Trackly for clients and don't know its user numbers") are sent with every build. A bullet that contradicts one is corrected or flagged.
 - The strategy adapts to the profession and seniority: section order, what the summary leads with, and 1 or 2 pages (Auto: 1 page for entry-level and junior jobs).
 - 🧹 Automatic clean-up after every Claude answer (`guard.py`):
   - the location line comes from **this job's** type only; relocation or visa text from an earlier job is removed, even if it's in your profile;
@@ -109,6 +109,24 @@ python main.py --help
 
 The CLI uses Claude Code when it's installed (`--engine claude-code`), or `ANTHROPIC_API_KEY` (`--engine api`). It runs the same automatic clean-up (Strict mode by default) and writes `output/Firstname-Lastname-Role.pdf`, `.docx` and `.json`.
 
+## Use it as an AI agent skill (Claude Code, Cursor, Codex CLI, Gemini CLI)
+
+[`SKILL.md`](SKILL.md) packages the engine as an open-standard agent skill. Your coding agent reads your resume and the job, writes the tailored resume, cover letter and recruiter note with its own reasoning, and then runs the deterministic verifier. **No API key and no network calls:**
+
+```bash
+pip install -r requirements-skill.txt
+python skill_runner.py --profile master_resume.json --resume-json examples/sample_bundle.json     --job examples/sample_job.txt --template modern --out-dir output
+# same thing: python main.py --render-only --profile ... --resume-json ... --job ...
+```
+
+The runner applies `review.py` + `guard.py` (the source guard), strips every skill, number and bullet your profile doesn't back, checks every sentence of the cover letter and outreach note the same way, scores the PDF text layer with `ats.py` and the weighted job match with `match.py`, and writes:
+
+- `Name-Role.pdf / .docx / .md / .json`: the verified resume;
+- `Name-Role-Cover-Letter.docx / .txt (/ .pdf)` and `Name-Role-Outreach.txt`;
+- `Name-Role-Scorecard.json / .md`: ATS score, weighted job match, skill gaps with advice, and every removed claim.
+
+Without Playwright or a browser it still writes the Word, Markdown, text and scorecard files, and says how to enable PDF. `python skill_runner.py --schema bundle` prints the JSON the agent writes; `--rules tailor` prints the full evidence rules; `--help` lists every option. The sample bundle includes one invented Snowflake claim, so you can watch it get removed.
+
 ## Resume templates
 
 | Template | Layout | Best for |
@@ -133,7 +151,9 @@ resume-automator/
 ├── app.py               # Streamlit web UI (workflow, tabs, applications page)
 ├── prompts.py           # Every Claude prompt and JSON schema: analysis, tailoring (Strict/Flexible),
 │                        #   revision, recruiter simulation, cover letter
-├── main.py              # Request builders, reply parsing, uploads (PDF/DOCX/...), CLI
+├── SKILL.md             # Agent skill: instructions for Claude Code, Cursor, Codex CLI, Gemini CLI
+├── skill_runner.py      # Agent CLI: verify + render an agent-written resume bundle (no LLM, no API key)
+├── main.py              # Request builders, reply parsing, uploads (PDF/DOCX/...), CLI (--render-only = skill_runner)
 ├── engines.py           # Calls Claude: Claude Code CLI (subscription) or Anthropic API, with timeouts
 ├── evidence.py          # Evidence checks: synonym-aware matching, claim status, bullet tracing
 ├── match.py             # Weighted job-match estimate (essential / preferred / domain / additional)
@@ -145,8 +165,10 @@ resume-automator/
 ├── render.py            # Templates → PDF (headless browser), Word (.docx), previews
 ├── templates/           # HTML/CSS resume designs (Jinja2)
 ├── tests/               # Unit tests (10 profession scenarios) and an end-to-end app test
-├── master_resume.json   # Sample master resume
-└── requirements.txt
+├── master_resume.json   # Sample master resume (fictional)
+├── examples/            # Sample job ad and agent bundle for skill_runner.py
+├── requirements.txt     # Web app
+└── requirements-skill.txt  # Agent skill only (no API client, no web UI)
 ```
 
 ## FAQ
@@ -164,7 +186,7 @@ What remains is usually requirements your profile doesn't show (Strict mode keep
 In this app's folder only: `settings.json` and `data/` (profile, its history, skill answers, saved applications and the job in progress, so a browser refresh or restart picks up where you left off), all git-ignored. Set the `RESUME_TAILOR_HOME` environment variable to keep them somewhere else. Nothing is sent anywhere except the text sent to Claude. The app is meant to run locally for one person; it has no user accounts, so don't host it publicly.
 
 **How do I run the tests?**
-`python -m unittest discover -s tests`. This runs the business-logic tests across 10 professions and the end-to-end app test with Claude mocked, all in a temporary folder.
+`python -m unittest discover -s tests`. This runs the business-logic tests across 10 professions, the agent CLI tests and the end-to-end app test with Claude mocked, all in a temporary folder.
 
 **Does the built-in score match Jobscan / other checkers?**
 It checks the same things most checkers do, but every checker weighs them differently. Use it to improve quickly, then confirm with your favorite checker. You can paste that checker's report into the Improve tab.

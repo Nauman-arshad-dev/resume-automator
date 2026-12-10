@@ -1,0 +1,22 @@
+Data Engineer — Northwind Logistics (Toronto, ON · Hybrid)
+
+About the role
+Northwind moves 40,000 shipments a day across Canada. Our data team builds the pipelines and warehouse
+that power pricing, routing and customer reporting. We're hiring a Data Engineer to own ETL pipelines
+end to end.
+
+What you'll do
+- Build and maintain ETL pipelines in Python and SQL that load operational data into our warehouse
+- Model data in PostgreSQL and Snowflake for analytics and reporting dashboards
+- Design REST APIs that expose curated data to internal teams
+- Containerise services with Docker and deploy them on AWS (S3, Lambda)
+- Add automated tests and CI/CD with GitHub Actions
+- Work with analysts and product teams to turn reporting requests into reliable data products
+
+What we're looking for
+- 3+ years of experience in data or backend engineering
+- Strong Python and SQL
+- Experience with PostgreSQL; Snowflake or Redshift is a plus
+- Experience with AWS and Docker
+- Nice to have: Airflow, dbt, Kafka
+- Bachelor's degree in Computer Science or a related field

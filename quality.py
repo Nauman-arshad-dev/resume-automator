@@ -166,7 +166,7 @@ def gate(resume: dict, master: str, confirmations: dict | None, analysis: dict |
     contact = " ".join(resume["contact"])
     if not ats.EMAIL.search(contact):
         issues.append(Issue(SERIOUS, "Contact", "No email address in the contact details."))
-    if not ats.PHONE.search(contact):
+    if not ats.has_phone(contact):
         issues.append(Issue(WARNING, "Contact", "No phone number in the contact details."))
     if not resume["name"].strip():
         issues.append(Issue(SERIOUS, "Contact", "The resume has no name."))

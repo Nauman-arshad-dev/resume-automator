@@ -44,7 +44,7 @@ def fake_run(config, system, content, schema=None):
     if schema is main.ANALYSIS_SCHEMA:
         CALLS.append("analysis")
         if LEAKY:
-            return {**test_guard.G2I_ANALYSIS, "skills": [
+            return {**test_guard.POOL_ANALYSIS, "skills": [
                 {"skill": s, "group": "A", "category": "essential"} for s in ("React", "Node.js", "Java")]}, "mock"
         return {**analysis(SC), "profile_questions": list(QUESTIONS)}, "mock"
     if schema is main.PROFILE_SCHEMA:
@@ -220,7 +220,7 @@ class TestAcceptance(AppCase):
             self.assertNotIn(word, final)
         self.assertNotIn("AEWV", SENT["tailor"], "Claude never sees the old location line")
         self.assertNotIn("<current_resume>", SENT["tailor"], "a new build never starts from an earlier resume")
-        self.assertIn("github.com/sam-rivera", self.resume(at)["contact"])
+        self.assertIn("github.com/sam-rivera-example", self.resume(at)["contact"])
         self.assertFalse(at.exception, at.exception)
 
     def test_suggestions_from_another_ai_are_applied(self):
@@ -299,15 +299,15 @@ class TestAcceptance(AppCase):
 
     def test_profile_fixes_old_location_line_and_missing_link(self):
         at = self.app()
-        self.profile(at, test_guard.MASTER.replace(" | github.com/sam-rivera", ""))
+        self.profile(at, test_guard.MASTER.replace(" | github.com/sam-rivera-example", ""))
         self.assertIn("line from an earlier tailored resume", self.text(at))
         self.button(at, "🧹 Remove it from my profile").click().run()
         saved = Path(self.data, "master_resume.txt").read_text(encoding="utf-8")
         self.assertNotIn("AEWV", saved)
-        at.text_input(key="new_link").input("github.com/sam-rivera").run()
+        at.text_input(key="new_link").input("github.com/sam-rivera-example").run()
         self.button(at, "➕ Add link").click().run()
         saved = Path(self.data, "master_resume.txt").read_text(encoding="utf-8")
-        self.assertIn("sam.rivera@example.com | linkedin.com/in/sam-rivera | github.com/sam-rivera", saved)
+        self.assertIn("sam.rivera@example.com | linkedin.com/in/sam-rivera-example | github.com/sam-rivera-example", saved)
         self.assertFalse(at.exception, at.exception)
 
     def test_profile_builder(self):

@@ -641,7 +641,7 @@ with st.sidebar:
 
     api_key = saved.get("api_key", "")
     if engine == ENGINE_API:
-        api_key = st.text_input("Anthropic API key", value=api_key, type="password", placeholder="sk-ant-...")
+        api_key = st.text_input("Anthropic API key", value=api_key, type="password", placeholder="<your-api-key>")
     model_label = saved.get("model_label") if saved.get("model_label") in MODELS else next(iter(MODELS))
     effort = saved.get("effort") if saved.get("effort") in EFFORTS else "medium"
     if engine != ENGINE_MANUAL:
@@ -822,7 +822,7 @@ def profile_builder(current: str) -> None:
     files = st.file_uploader("Files", type=UPLOAD_TYPES, accept_multiple_files=True,
                              key=f"more_sources_{upload_round()}")
     notes = st.text_area("New facts (optional)", height=80, key=f"profile_notes_{upload_round()}",
-                         placeholder="e.g. Since March 2025 I lead 2 developers at Tracio.")
+                         placeholder="e.g. Since March 2025 I lead 2 developers at Trackly.")
     if engine == ENGINE_MANUAL or st.button("🪄 Merge into my profile", disabled=engine == ENGINE_CODE and not cli_path):
         merge_profile(current, read_sources(files), notes)
 
@@ -917,7 +917,7 @@ with step(1, "Your profile", "Entered once and saved on this laptop. Every resum
                     st.rerun()
             with t_answers:
                 st.caption("Facts you gave about your own experience. They are sent with every build and override "
-                           "your profile where they disagree, e.g. \"At Syntivis AG I worked solo, directly with "
+                           "your profile where they disagree, e.g. \"At Northbeam AG I worked solo, directly with "
                            "the CEO\".")
                 for i, a in enumerate(saved_profile_answers):
                     q_col, del_col = st.columns([6, 1], vertical_alignment="center")
@@ -925,7 +925,7 @@ with step(1, "Your profile", "Entered once and saved on this laptop. Every resum
                     del_col.button("🗑️", key=f"del_answer_{i}", on_click=delete_answer, args=(i,),
                                    help="Delete this answer")
                 fact = st.text_input("Add a fact or correction", key="new_fact",
-                                     placeholder="e.g. I built Tracio for clients and don't know its user numbers")
+                                     placeholder="e.g. I built Trackly for clients and don't know its user numbers")
                 if st.button("➕ Save fact", disabled=not fact.strip()):
                     store.add_answers(DATA_DIR, [(fact.strip()[:80], fact)])
                     st.session_state.pop("new_fact", None)
@@ -1285,7 +1285,7 @@ with step(3, "Check & download", "Every line is checked against your profile and
     st.markdown("**💬 Want changes?** Paste suggestions from Gemini, ChatGPT, a friend or yourself, then click "
                 "Apply. True changes are made; anything that would need a fact your profile doesn't have is skipped.")
     feedback = st.text_area("Suggestions", key=f"feedback_{len(vs)}", height=110, label_visibility="collapsed",
-                            placeholder="e.g. Shorten the summary to 3 lines. Put PostgreSQL in the first Syntivis "
+                            placeholder="e.g. Shorten the summary to 3 lines. Put PostgreSQL in the first Northbeam "
                                         "bullet. Remove the K-Hive role.").strip()
     if engine != ENGINE_MANUAL and st.button("✨ Apply these suggestions", type="primary", width="stretch",
                                              disabled=not (feedback and claude_ready)):

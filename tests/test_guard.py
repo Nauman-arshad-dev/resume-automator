@@ -19,7 +19,7 @@ import review  # noqa: E402
 # A profile like a real one: it still carries the location line of an earlier tailored resume.
 MASTER = """SAM RIVERA
 Full Stack Software Engineer | Java, Spring Boot | REST APIs
-Lahore, Pakistan | +92 300 0000000 | sam.rivera@example.com | linkedin.com/in/sam-rivera | github.com/sam-rivera | Open to relocation to Auckland/Wellington (AEWV sponsorship)
+Lisbon, Portugal | +351 900 000 000 | sam.rivera@example.com | linkedin.com/in/sam-rivera-example | github.com/sam-rivera-example | Open to relocation to Auckland/Wellington (AEWV sponsorship)
 PROFESSIONAL SUMMARY
 Full-stack software engineer with 5 years of experience in Java, Spring Boot, React and Node.js.
 TECHNICAL SKILLS
@@ -31,32 +31,32 @@ Cloud and DevOps: Amazon Web Services (AWS): EC2, Lambda, S3; Docker; Kubernetes
 AI and LLM: OpenAI API, Claude API, Embeddings, RAG
 PROFESSIONAL EXPERIENCE
 Solution Architect (Full-Stack)
-Syntivis AG | Remote, Germany | Contract | Feb 2024 – Present
+Northbeam AG | Remote, Germany | Contract | Feb 2024 – Present
 Built the frontend in Next.js and React and the backend REST APIs in Node.js, supporting multi-team project and deliverable tracking.
 Designed the PostgreSQL database schema and backend architecture.
 Wrote unit tests for core backend modules, reviewed pull requests and kept architecture standards consistent across the team.
 Freelance Full Stack Developer
 Fiverr and Upwork | Remote | Aug 2021 – Present
-Built Tracio, Social Cleaner Pro and UnfollowScout, SaaS apps for real-time monitoring and analytics.
+Built Trackly, FeedTidy and FollowLens, SaaS apps for real-time monitoring and analytics.
 Integrated OpenAI and Claude APIs into client applications for chatbots and data extraction.
 Full Stack Developer (Java / Spring Boot)
-ConvSync | Remote, Pakistan | Apr 2023 – Jan 2024
+ChatRelay | Remote, Portugal | Apr 2023 – Jan 2024
 Engineered RESTful APIs in Java Spring Boot with JWT authentication, cutting API latency by 40%.
 Optimized SQL queries for reporting dashboards.
 EDUCATION
 BS Software Engineering, Riphah International University, 2017 – 2022
 """
 ANSWERS = [
-    {"question": "At Syntivis AG, how big was the team?", "answer": "At Syntivis AG I worked solo, directly with the CEO"},
+    {"question": "At Northbeam AG, how big was the team?", "answer": "At Northbeam AG I worked solo, directly with the CEO"},
     {"question": "Which of your SaaS products had the most users?",
-     "answer": "I built Tracio, Social Cleaner Pro, UnfollowScout for clients and don't know their user numbers"},
+     "answer": "I built Trackly, FeedTidy, FollowLens for clients and don't know their user numbers"},
 ]
 REMOTE = {"job_type": "Remote", "timezone": "UTC+5"}
 NZ = {"job_type": "Relocation", "location": "Auckland, New Zealand", "visa": ""}
-G2I_JOB = ("Remote Full Stack Developer at G2i Talent Pool. Our community works on real projects, from evals and "
+POOL_JOB = ("Remote Full Stack Developer at Hirepool Talent Pool. Our community works on real projects, from evals and "
            "RL environments to training data for frontier models. Software, data, AI/ML, infrastructure, security, "
            "design, QA. You'll complete a technical assessment.")
-G2I_ANALYSIS = {"job_title": "Remote Full Stack Developer", "job_location": "", "skills": [
+POOL_ANALYSIS = {"job_title": "Remote Full Stack Developer", "job_location": "", "skills": [
     {"skill": s, "group": g, "category": "essential"} for s, g in
     [("Full stack development", "A"), ("Evals", "unconfirmed"), ("RL environments", "unconfirmed"),
      ("Training data for frontier models", "B"), ("Technical assessment", "A"), ("QA", "A"), ("Security", "A"),
@@ -69,7 +69,7 @@ def claude_like(**changes) -> dict:
         "name": "SAM RIVERA",
         "headline": "Full-Stack Software Engineer (F/M/D) | AI/ML & LLM Integration | React, Node.js, Java, Spring "
                     "Boot, PostgreSQL, Docker",
-        "contact": ["sam.rivera@example.com", "+92 300 0000000", "Lahore, Pakistan", "linkedin.com/in/sam-rivera",
+        "contact": ["sam.rivera@example.com", "+351 900 000 000", "Lisbon, Portugal", "linkedin.com/in/sam-rivera-example",
                     "Open to relocation to Auckland/Wellington (AEWV sponsorship)"],
         "availability": "Open to relocation to Auckland/Wellington (AEWV sponsorship)",
         "summary": "Remote Full Stack Developer with 5+ years building React and Java Spring Boot platforms, and has "
@@ -80,7 +80,7 @@ def claude_like(**changes) -> dict:
                    "Cloud: AWS, Docker, Vue.js (via Angular and React experience)",
                    "Technical assessment"],
         "experience": [
-            {"title": "Solution Architect (Full-Stack)", "company": "Syntivis AG", "location": "Remote, Germany",
+            {"title": "Solution Architect (Full-Stack)", "company": "Northbeam AG", "location": "Remote, Germany",
              "dates": "Feb 2024 – Present", "bullets": [
                  "Built the frontend in Next.js and React and the backend REST APIs in Node.js, supporting multi-team "
                  "project and deliverable tracking.",
@@ -89,10 +89,10 @@ def claude_like(**changes) -> dict:
                  "standards consistent across the team."]},
             {"title": "Freelance Full Stack Developer", "company": "Fiverr and Upwork", "location": "Remote",
              "dates": "Aug 2021 – Present", "bullets": [
-                 "Launched 3 production SaaS applications (Tracio, Social Cleaner Pro, UnfollowScout) with 5,000 "
+                 "Launched 3 production SaaS applications (Trackly, FeedTidy, FollowLens) with 5,000 "
                  "users covering real-time monitoring and analytics.",
                  "Integrated 2 LLM APIs (OpenAI, Claude) into client applications for chatbots."]},
-            {"title": "Full Stack Developer (Java / Spring Boot)", "company": "ConvSync", "location": "Remote",
+            {"title": "Full Stack Developer (Java / Spring Boot)", "company": "ChatRelay", "location": "Remote",
              "dates": "Apr 2023 – Jan 2024", "bullets": [
                  "Engineered RESTful APIs in Java Spring Boot with JWT authentication (application security), "
                  "cutting API latency by 40%, across 4 AWS services.",
@@ -104,7 +104,7 @@ def claude_like(**changes) -> dict:
     return resume
 
 
-def run(resume=None, settings=REMOTE, answers=ANSWERS, confirmations=None, analysis=G2I_ANALYSIS, job=G2I_JOB):
+def run(resume=None, settings=REMOTE, answers=ANSWERS, confirmations=None, analysis=POOL_ANALYSIS, job=POOL_JOB):
     analysis = guard.split_requirements(analysis) if analysis else None
     out, notes = guard.enforce(resume or claude_like(), MASTER, answers, confirmations or {}, settings, analysis, job)
     return out, notes
@@ -131,7 +131,7 @@ class TestAcceptance(unittest.TestCase):
         # The profile sent to Claude never carries the old line
         cleaned, removed = guard.clean_master(MASTER)
         self.assertNotIn("AEWV", cleaned)
-        self.assertIn("github.com/sam-rivera", cleaned)
+        self.assertIn("github.com/sam-rivera-example", cleaned)
         self.assertEqual(removed, ["Open to relocation to Auckland/Wellington (AEWV sponsorship)"])
 
     def test_2_job_ad_text_never_becomes_skills_and_real_skills_stay(self):
@@ -142,13 +142,13 @@ class TestAcceptance(unittest.TestCase):
             self.assertNotIn(bad.lower(), skills.lower().replace("full stack developer", ""), bad)
         for good in ("SQL", "PostgreSQL", "Next.js", "OpenAI API", "Java", "React"):
             self.assertIn(good, skills, good)
-        analysis = guard.split_requirements(G2I_ANALYSIS)
+        analysis = guard.split_requirements(POOL_ANALYSIS)
         self.assertEqual({s["skill"] for s in analysis["skills"]}, {"React", "Node.js"})
         self.assertIn("Evals", analysis["not_skills"])
 
     def test_3_solo_answer_removes_team_claims_at_that_employer(self):
         r, _ = run()
-        text = section(r, "Syntivis AG")
+        text = section(r, "Northbeam AG")
         for word in ("team", "multi-team", "pull request"):
             self.assertNotIn(word, text)
         self.assertIn("unit tests for core backend modules", text, "the real part of the bullet stays")
@@ -157,7 +157,7 @@ class TestAcceptance(unittest.TestCase):
         r, _ = run()
         text = section(r, "Fiverr and Upwork")
         self.assertNotIn("launched", text)
-        self.assertRegex(text, r"built .*tracio.*for clients")
+        self.assertRegex(text, r"built .*trackly.*for clients")
         self.assertNotIn("5,000 users", text, "you said you don't know the user numbers")
         self.assertNotIn("launched", r["summary"].lower())
 
@@ -188,8 +188,8 @@ class TestAcceptance(unittest.TestCase):
 
     def test_7_every_profile_link_is_in_the_contact_line(self):
         r, _ = run()
-        self.assertIn("github.com/sam-rivera", r["contact"])
-        self.assertIn("linkedin.com/in/sam-rivera", r["contact"])
+        self.assertIn("github.com/sam-rivera-example", r["contact"])
+        self.assertIn("linkedin.com/in/sam-rivera-example", r["contact"])
         self.assertFalse(any("AEWV" in c for c in r["contact"]))
 
     def test_brackets_and_basic_answers(self):
@@ -204,7 +204,7 @@ class TestAcceptance(unittest.TestCase):
 
     def test_a_clean_resume_passes_every_check(self):
         r, _ = run()
-        serious = [i for i in guard.checks(r, MASTER, ANSWERS, {}, REMOTE, guard.split_requirements(G2I_ANALYSIS),
+        serious = [i for i in guard.checks(r, MASTER, ANSWERS, {}, REMOTE, guard.split_requirements(POOL_ANALYSIS),
                                            ["React", "Node.js"]) if i.severity == guard.SERIOUS]
         self.assertEqual(serious, [], [(i.check, i.message, i.text) for i in serious])
 
@@ -229,7 +229,7 @@ class TestAcceptance(unittest.TestCase):
         self.assertIn("Spring Boot", skills)
 
     def test_no_application_pitch_and_no_fake_title(self):
-        r, notes = run(claude_like(summary="Full Stack Developer with 5+ years in Java. Applying to the G2i "
+        r, notes = run(claude_like(summary="Full Stack Developer with 5+ years in Java. Applying to the Hirepool "
                                            "Talent Pool for remote, project-based work."))
         self.assertNotIn("Applying", r["summary"])
         self.assertEqual(guard.real_title("Talent Pool (General Application)"), "")

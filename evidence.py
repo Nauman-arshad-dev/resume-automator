@@ -54,6 +54,24 @@ SYNONYM_GROUPS: list[tuple[str, ...]] = [
     ("software as a service", "saas"), ("data visualization", "data visualisation", "dashboards"),
     ("extract, transform, load", "etl"), ("application programming interface", "api", "apis"),
 ]
+# One-way evidence: a requirement the profile proves by naming one of these (GitHub Actions is CI/CD), never
+# the reverse (a profile that says "CI/CD" doesn't prove Jenkins).
+IMPLIED_BY: dict[str, tuple[str, ...]] = {
+    "ci/cd": ("github actions", "gitlab ci", "jenkins", "circleci", "azure devops", "azure pipelines",
+              "bitbucket pipelines", "travis ci", "teamcity", "argo cd", "argocd", "continuous integration"),
+    "etl": ("data pipeline", "data pipelines", "elt", "data ingestion", "airflow", "dbt", "informatica", "ssis",
+            "talend", "fivetran", "glue"),
+    "containerization": ("docker", "kubernetes", "podman"), "containers": ("docker", "kubernetes", "podman"),
+    "version control": ("git", "github", "gitlab", "bitbucket", "svn", "subversion"),
+    "relational databases": ("postgresql", "postgres", "mysql", "sql server", "mssql", "oracle database", "sqlite",
+                             "mariadb"),
+    "cloud": ("aws", "amazon web services", "azure", "gcp", "google cloud"),
+    "cloud computing": ("aws", "amazon web services", "azure", "gcp", "google cloud"),
+    "infrastructure as code": ("terraform", "cloudformation", "pulumi", "bicep", "aws cdk"),
+    "data visualization": ("power bi", "tableau", "looker", "qlik"),
+    "accounting software": ("xero", "quickbooks", "sage", "netsuite"),
+    "ticketing systems": ("zendesk", "freshdesk", "jira service management", "servicenow"),
+}
 STOPWORDS = set("""a an and are as at be by for from has have in into is it its of on or that the their this to was
 were will with using use used via per across over under within our we you your they them than then also more most
 new key all any each both""".split())
@@ -98,7 +116,7 @@ def variants(term: str) -> frozenset[str]:
 
 def _find(text_norm: str, phrase: str) -> bool:
     plural = r"(?:e?s)?" if len(phrase) >= 3 and phrase[-1].isalpha() else ""  # "VPC" also matches "VPCs"
-    return re.search(r"(?<![a-z0-9])" + re.escape(phrase) + plural + r"(?![a-z0-9])", text_norm) is not None
+    return re.search(r"(?<![^\W_])" + re.escape(phrase) + plural + r"(?![^\W_])", text_norm) is not None
 
 
 def mentions(text: str, term: str, normalised: bool = False) -> bool:
@@ -132,7 +150,7 @@ def status(term: str, master: str, confirmations: dict | None, master_norm: str 
     if level == "No":
         return "excluded"
     master_norm = master_norm if master_norm is not None else normalise(master)
-    if mentions(master_norm, term, normalised=True):
+    if mentions(master_norm, term, normalised=True) or _implied(term, master_norm):
         return "verified"
     words = tokens(term)
     if len(words) >= 2 and words <= _master_tokens(master_norm):  # "stakeholder reporting" from separate mentions
@@ -144,6 +162,12 @@ def status(term: str, master: str, confirmations: dict | None, master_norm: str 
     if _reworded(term, master_norm):
         return "reworded"
     return "needs confirmation"
+
+
+def _implied(term: str, master_norm: str) -> bool:
+    """The profile names a tool that proves the requirement ('GitHub Actions' for 'CI/CD')."""
+    proofs = {p for v in variants(term) for p in IMPLIED_BY.get(v, ())}
+    return any(_find(master_norm, p) for p in proofs)
 
 
 def named_parts(term: str) -> list[str]:
@@ -203,7 +227,8 @@ def _stem(word: str) -> str:
 
 
 def tokens(text: str) -> set[str]:
-    words = re.findall(r"[a-z0-9][a-z0-9+#.]*[a-z0-9+#]|[a-z0-9]", normalise(text))
+    # Letters in any alphabet ("Zürich", "Müller GmbH", "développeur"), digits, and + # . inside names (C++, C#, Node.js)
+    words = re.findall(r"[^\W_][\w+#.]*[^\W_+#]|[^\W_][\w.]*[+#]+|[^\W_]", normalise(text))
     return {_stem(w) for w in words if w not in STOPWORDS and (len(w) >= 3 or w.isdigit() or "+" in w or "#" in w)}
 
 

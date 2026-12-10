@@ -180,9 +180,9 @@ class TestUserReportedFixes(unittest.TestCase):
             "skills": ["Backend: Node.js", "Tools & Technologies: Backend API development, Performance optimization"],
             "experience": [{"title": "Freelance Full-Stack Developer", "company": "Fiverr", "location": "",
                             "dates": "Aug 2021 – Present", "bullets": [
-                                "Launched three production SaaS applications (Tracio, Social Cleaner Pro) covering "
+                                "Launched three production SaaS applications (Trackly, FeedTidy) covering "
                                 "real-time monitoring, subscription billing and analytics."]}],
-            "projects": [{"name": "Tracio", "bullets": [
+            "projects": [{"name": "Trackly", "bullets": [
                 "Launched as a production SaaS with real-time monitoring, subscription billing and analytics."]}],
         }, main.RESUME_SCHEMA)
 

@@ -92,7 +92,7 @@ ANALYSIS_SCHEMA = _obj({
     "domain_keywords": _STR_LIST,
     "not_skills": _STR_LIST,  # work areas, departments, project types, hiring steps: never resume skills
     "profile_questions": {"type": "array", "items": _obj({
-        "question": _STR,     # names the role/project: "ConvSync: how many REST APIs did you build in Spring Boot?"
+        "question": _STR,     # names the role/project: "ChatRelay: how many REST APIs did you build in Spring Boot?"
         "requirement": _STR,  # the job requirement a good answer would prove
         "example": _STR,      # a short example of the kind of answer wanted, never a claim about the candidate
     })},
@@ -323,7 +323,7 @@ Rules:
   - EXPERIENCE: per role "Title · Company · Location · Mon YYYY – Mon YYYY" (or Present), then "- " bullets. Under each role add "Tools: …" listing the tools that role used, taken only from the inputs. Newest first.
   - PROJECTS: "Name · role/context · dates (if known)", then "- " bullets and "Tools: …".
 - changes: 2-8 short lines on what you merged, reorganised or found conflicting.
-- questions: up to 8 specific questions about facts that would make the profile stronger and that only the candidate knows, e.g. "Tracio: how many users or customers?", "Which CI/CD tool did you use at Acme?", "Start month for the Freelance role?". Never ask for things already in the inputs. [] if nothing important is missing."""
+- questions: up to 8 specific questions about facts that would make the profile stronger and that only the candidate knows, e.g. "Trackly: how many users or customers?", "Which CI/CD tool did you use at Acme?", "Start month for the Freelance role?". Never ask for things already in the inputs. [] if nothing important is missing."""
 
 COVER_LETTER_PROMPT = """You are an expert career writer. Write a cover letter for the job, based on the candidate's tailored resume.
 

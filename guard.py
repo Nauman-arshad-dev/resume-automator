@@ -193,9 +193,9 @@ def split_requirements(analysis: dict) -> dict:
 # --------------------------------------------------------------------------- #
 
 LINK = re.compile(
-    r"(?<![@\w.])(?:https?://[^\s|,;()<>]+|(?:www\.)?(?:linkedin\.com|github\.com|gitlab\.com|bitbucket\.org|"
-    r"behance\.net|dribbble\.com|kaggle\.com|medium\.com|stackoverflow\.com|huggingface\.co)/[^\s|,;()<>]+|"
-    r"www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[^\s|,;()<>]*)?)",
+    r"(?<![@\w.])(?:https?://[^\s|,;()<>\"'\[\]{}]+|(?:www\.)?(?:linkedin\.com|github\.com|gitlab\.com|bitbucket\.org|"
+    r"behance\.net|dribbble\.com|kaggle\.com|medium\.com|stackoverflow\.com|huggingface\.co)/[^\s|,;()<>\"'\[\]{}]+|"
+    r"www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[^\s|,;()<>\"'\[\]{}]*)?)",
     re.IGNORECASE)
 _HEADING = re.compile(r"^\s*[A-Z][A-Z &/-]{2,40}:?\s*$")
 _TOP_LEVEL_COMMA = re.compile(r",(?![^()]*\))")  # commas outside brackets
@@ -552,7 +552,7 @@ def enforce(resume: dict, master: str, answers: list[dict] | None, confirmations
     removed_brackets: list[str] = []
     r["summary"] = WORK_MODEL.sub("", r["summary"])  # "Remote Full Stack Developer with..." -> "Full Stack..."
     pitch = [s for s in re.split(r"(?<=[.!?])\s+", r["summary"]) if APPLICATION_PITCH.search(s)]
-    if pitch:  # "Applying to the G2i Talent Pool for remote work." belongs in a cover letter
+    if pitch:  # "Applying to the Hirepool Talent Pool for remote work." belongs in a cover letter
         r["summary"] = " ".join(s for s in re.split(r"(?<=[.!?])\s+", r["summary"]) if s not in pitch)
         notes.append("Summary: removed \"" + pitch[0].strip() + "\" (cover-letter wording, not resume content).")
     r["summary"], gone = clean_brackets(r["summary"], master_norm)
@@ -868,3 +868,54 @@ def with_links(resume: dict, master: str) -> dict:
     have = {_link_key(m.group(0)) for c in resume["contact"] for m in LINK.finditer(c)}
     added = [ln for ln in master_links(master) if _link_key(ln) not in have]
     return {**resume, "contact": list(resume["contact"]) + added} if added else resume
+
+
+# --------------------------------------------------------------------------- #
+# Prose: the cover letter and the recruiter outreach note
+# --------------------------------------------------------------------------- #
+
+FIRST_PERSON = re.compile(r"\b(?:I|I'm|I've|I'd|I'll|my|mine|myself)\b")  # "I built", "my team"; not "excites me"
+SECOND_PERSON = re.compile(r"\b(?:you|your|yours|you're|you've)\b", re.I)
+
+
+def check_prose(parts: list[str], master: str, answers: list[dict] | None, confirmations: dict | None,
+                job_skills: list[str] | None = None, job_text: str = "",
+                span: int | None = None) -> tuple[list[str], list[dict]]:
+    """Drop every sentence of a cover letter or outreach note that claims what the sources don't back.
+
+    A sentence is removed when it has a number that is neither in the profile/answers nor in the job ad
+    (the company's own figures), or when it claims a job skill the profile doesn't show and the candidate
+    didn't confirm as Strong. Sentences only about the company ("your move to Kubernetes") may name any
+    job skill. Returns (kept parts, [{"text", "reason"}]); empty parts are dropped.
+    """
+    confirmations = confirmations or {}
+    master, _ = clean_master(master)
+    master_norm = evidence.normalise(master)
+    sources = sources_text(master, answers)
+    number_sources = sources + "\n" + (job_text or "")
+    skills = [s for s in job_skills or [] if is_skill(s)]
+    kept_parts, removed = [], []
+    for part in parts:
+        kept = []
+        for sentence in re.split(r"(?<=[.!?])\s+", part.strip()):
+            if not sentence.strip():
+                continue
+            reason = ""
+            for m in NUM.finditer(sentence):
+                if not number_backed(m.group(1), sentence, number_sources, span):
+                    reason = f"the number \"{m.group(0).strip()}\" isn't in your profile, answers or the job ad"
+                    break
+            about_candidate = FIRST_PERSON.search(sentence) or not SECOND_PERSON.search(sentence)
+            if not reason and about_candidate:
+                claimed = [s for s in skills if evidence.mentions(sentence, s)
+                           and evidence.status(s, master, confirmations, master_norm) not in ("verified", "reworded")
+                           and evidence._level(confirmations, s) != "Strong"]
+                if claimed:
+                    reason = "claims " + ", ".join(claimed) + ", which your profile doesn't show"
+            if reason:
+                removed.append({"text": sentence.strip(), "reason": reason})
+            else:
+                kept.append(sentence.strip())
+        if kept:
+            kept_parts.append(" ".join(kept))
+    return kept_parts, removed
