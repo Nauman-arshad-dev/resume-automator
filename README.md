@@ -202,6 +202,16 @@ Python · [Anthropic Claude](https://docs.anthropic.com) (Claude Code headless m
 
 Issues and pull requests are welcome. Ideas: more templates, batch tailoring for several job postings, multiple candidate profiles.
 
+## More Zero-Dependency Agensi Skills by Nauman
+
+All three skills are on GitHub and available on [Agensi.io](https://www.agensi.io).
+
+| Skill | What it does |
+|---|---|
+| [**Resume Automator**](https://github.com/Nauman-arshad-dev/resume-automator) | Deterministic ATS resume tailoring, JD keyword gap analysis, and anti-hallucination verification (`SKILL.md` + Python CLI). |
+| [**Local Business Lead Sniper**](https://github.com/Nauman-arshad-dev/local-lead-sniper) | Live local business website auditor, Hot/Warm/Skip lead scorer, and verified English/Arabic Email & WhatsApp pitch generator (zero API keys). |
+| [**Competitor Intel Sniper**](https://github.com/Nauman-arshad-dev/competitor-intel-sniper) | Live competitor pricing matrix, positioning diff, sales battlecards, and interactive dark/light EN/AR HTML dashboard (zero API keys). |
+
 ## License
 
 [MIT](LICENSE): free for personal and commercial use.
