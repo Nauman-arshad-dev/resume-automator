@@ -202,7 +202,7 @@ Python · [Anthropic Claude](https://docs.anthropic.com) (Claude Code headless m
 
 Issues and pull requests are welcome. Ideas: more templates, batch tailoring for several job postings, multiple candidate profiles.
 
-## More Zero-Dependency Agensi Skills by Nauman
+## More Agensi Skills by Nauman
 
 All three skills are on GitHub and available on [Agensi.io](https://www.agensi.io).
 
