@@ -204,13 +204,15 @@ Issues and pull requests are welcome. Ideas: more templates, batch tailoring for
 
 ## More Agensi Skills by Nauman
 
-All three skills are on GitHub and available on [Agensi.io](https://www.agensi.io).
+All five skills are on GitHub and built for [Agensi.io](https://www.agensi.io).
 
 | Skill | What it does |
 |---|---|
 | [**Resume Automator**](https://github.com/Nauman-arshad-dev/resume-automator) | Deterministic ATS resume tailoring, JD keyword gap analysis, and anti-hallucination verification (`SKILL.md` + Python CLI). |
 | [**Local Business Lead Sniper**](https://github.com/Nauman-arshad-dev/local-lead-sniper) | Live local business website auditor, Hot/Warm/Skip lead scorer, and verified English/Arabic Email & WhatsApp pitch generator (zero API keys). |
 | [**Competitor Intel Sniper**](https://github.com/Nauman-arshad-dev/competitor-intel-sniper) | Live competitor pricing matrix, positioning diff, sales battlecards, and interactive dark/light EN/AR HTML dashboard (zero API keys). |
+| [**SEO Decay Sniper**](https://github.com/Nauman-arshad-dev/seo-decay-sniper) | Content decay and technical SEO audit, top 3 moves, verified rewrite briefs, and interactive EN/AR HTML dashboard (zero API keys). |
+| [**E-Commerce CRO Sniper**](https://github.com/Nauman-arshad-dev/ecommerce-cro-sniper) | Product page conversion audit, top 3 moves, store vs. competitor comparison, and verified EN/AR product copy (zero API keys). |
 
 ## License
 
